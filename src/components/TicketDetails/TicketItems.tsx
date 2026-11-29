@@ -1,5 +1,6 @@
 // TicketItems.tsx
 
+import type { CustomDrinkPrice } from "../quickEntry";
 // import react stuff
 import type { Dispatch, SetStateAction } from "react";
 
@@ -53,8 +54,8 @@ type TicketItemsProps = {
         ticketId: number,
         menuItem: MenuItem,
         priceKey: keyof Prices,
-        unitPrice: number,
-        quantity: number
+        quantity: number,
+        custom?: CustomDrinkPrice
     ) => Promise<boolean>;
 };
 
@@ -111,19 +112,8 @@ export default function TicketItems({
                                     tickets={tickets}
                                     onAddStaffDrink={(staffId, menuItemId, priceKey, quantity, details) =>
                                         onAddStaffDrink(ticket.id, staffId, menuItemId, priceKey, quantity, details)}
-                                    onAddItem={(item, priceKey, quantity) => {
-                                        const unitPrice = item.prices[priceKey];
-
-                                        if (unitPrice === undefined) return Promise.resolve(false);
-
-                                        return onAddItem(
-                                            ticket.id,
-                                            item,
-                                            priceKey,
-                                            unitPrice,
-                                            quantity
-                                        );
-                                    }}
+                                    onAddItem={(item, priceKey, quantity, custom) =>
+                                        onAddItem(ticket.id, item, priceKey, quantity, custom)}
                                 />
                             ),
                         });

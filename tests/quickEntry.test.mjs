@@ -7,7 +7,7 @@ const source = readFileSync(new URL("../src/components/quickEntry.ts", import.me
 const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { addSelection, changeSelectionQuantity } =
+const { addSelection, changeSelectionQuantity, isCustomCocktail, parseCustomDrinkPrice } =
     await import("data:text/javascript," + encodeURIComponent(outputText));
 
 const drink = (id, extra = {}) => ({
@@ -41,4 +41,25 @@ test("out-of-stock, ingredient-only, and unavailable prices cannot be selected",
     assert.deepEqual(addSelection([], drink(1, { inStock: false }), "standard"), []);
     assert.deepEqual(addSelection([], drink(1, { category: "Cocktail Ingredients" }), "standard"), []);
     assert.deepEqual(addSelection([], drink(1, { prices: { "15ml": 500 } }), "standard"), []);
+});
+
+test("custom cocktail accepts whole yen and recognizes the existing menu labels", () => {
+    assert.equal(isCustomCocktail("Custom cocktail (adjust price)"), true);
+    assert.equal(isCustomCocktail("カスタムカクテル（価格調整）"), true);
+    assert.equal(isCustomCocktail("Custom cocktail syrup"), false);
+    assert.equal(parseCustomDrinkPrice(" ８００ "), 800);
+    assert.equal(parseCustomDrinkPrice("900"), 900);
+    assert.equal(parseCustomDrinkPrice("0"), 0);
+    for (const invalid of ["", "-1", "8.5", "9e2", "1000001"]) {
+        assert.equal(parseCustomDrinkPrice(invalid), undefined);
+    }
+});
+
+test("quantity changes address one custom selection without touching another price", () => {
+    const item = drink(7);
+    const state = [{ item, priceKey: "standard", quantity: 1, custom: { unitPrice: 800, requestKey: "first" } },
+        { item, priceKey: "standard", quantity: 1, custom: { unitPrice: 900, requestKey: "second" } }];
+    const changed = changeSelectionQuantity(state, item.id, "standard", 1, "second");
+    assert.deepEqual(changed.map(row => [row.custom.unitPrice, row.quantity]), [[800, 1], [900, 2]]);
+    assert.equal(addSelection(state, item, "standard").length, 3);
 });

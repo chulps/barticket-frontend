@@ -1,5 +1,6 @@
 //Ticket.tsx
 
+import type { CustomDrinkPrice } from "../quickEntry";
 // import react stuff
 import { useState } from "react";
 
@@ -45,8 +46,8 @@ type TicketDetailsProps = {
         ticketId: number,
         menuItem: MenuItem,
         priceKey: keyof Prices,
-        unitPrice: number,
-        quantity: number
+        quantity: number,
+        custom?: CustomDrinkPrice
     ) => Promise<boolean>;
 
     onAddStaffDrink: (ticketId: number, staffId: number, menuItemId: number | null, priceKey: string, quantity: number, details?: { name: string; staffName: string; price: number }) => Promise<boolean>;

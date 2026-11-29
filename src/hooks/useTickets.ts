@@ -1,3 +1,4 @@
+import type { CustomDrinkPrice } from "../components/quickEntry";
 import { freshTicketMotionEvent, ticketLifecycleMoves, type TicketListMotion } from "./ticketListMotion";
 import { matchesPaymentAttempt, paymentAttemptRecovery } from "../components/paymentAttemptRecovery";
 import { ApiError, getToken } from "../api/client";
@@ -387,18 +388,20 @@ export function useTickets(shiftId: number | null = null) {
     ticketId: number,
     menuItem: MenuItem,
     priceKey: keyof Prices,
-    _unitPrice?: number,
     quantity = 1,
+    custom?: CustomDrinkPrice,
   ): Promise<boolean> => {
     if (menuItem.inStock === false || quantity < 1) return Promise.resolve(false);
-    const price = menuItem.prices?.[priceKey];
+    const price = custom?.unitPrice ?? menuItem.prices?.[priceKey];
     if (typeof price !== "number") return Promise.resolve(false);
     const temporaryId = nextTempId.current--;
-    return enqueue(ticketId, () => ticketsApi.addItem(ticketId, menuItem.id, priceKey, quantity),
+    return enqueue(ticketId, () => custom
+      ? ticketsApi.addCustomPriceItem(ticketId, menuItem.id, priceKey, quantity, custom.unitPrice, custom.requestKey)
+      : ticketsApi.addItem(ticketId, menuItem.id, priceKey, quantity),
       ticket => ({ ...ticket, items: [...ticket.items, {
         id: temporaryId, type: "menu", menu_item_id: menuItem.id, price_key: priceKey,
         name: menuItem.name, unit_price: price, quantity, subtotal: price * quantity,
-        price_override: false,
+        price_override: custom !== undefined,
       }] })).then(saved => saved !== null);
   };
 

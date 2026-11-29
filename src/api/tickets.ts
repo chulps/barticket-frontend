@@ -180,6 +180,13 @@ export const ticketsApi = {
             body: { menu_item_id: menuItemId, price_key: priceKey, quantity },
         }),
 
+    addCustomPriceItem: (ticketId: number, menuItemId: number, priceKey: string, quantity: number, unitPrice: number, requestKey: string) =>
+        apiRequest<ApiTicket>(`/tickets/${ticketId}/items/custom-price`, {
+            method: "POST",
+            body: { menu_item_id: menuItemId, price_key: priceKey, quantity, unit_price: unitPrice },
+            headers: { "Idempotency-Key": requestKey },
+        }),
+
     addStaffDrink: (ticketId: number, staffId: number, menuItemId: number | null, priceKey: string, quantity: number) =>
         apiRequest<ApiTicket>(`/tickets/${ticketId}/staff-drinks`, {
             method: "POST",

@@ -160,6 +160,18 @@ async function mockedPOS(page, { authenticated = true, locale = "en", role = "ma
         const found=state.tickets.find(t=>t.id===Number(m[1]));
         if(!found){status=404;response={detail:"Unknown mock ticket"};}
         else if(method==="GET")response=found;
+        else if(method==="POST" && m[2]==="items/custom-price"){
+          const data=json(), requestKey=req.headers()["idempotency-key"];
+          state.customItemPosts ??= [];
+          state.customItemPosts.push({price:data.unit_price, requestKey});
+          if(!requestKey){status=422;response={detail:"Missing idempotency key"};}
+          else{
+            found.items.push({...item(300+state.customItemPosts.length,"Custom Cocktail",data.unit_price,data.quantity),
+                menu_item_id:data.menu_item_id, price_override:true});
+            found.total+=data.unit_price*data.quantity;
+            response=found;
+          }
+        }
         else if(method==="POST" && m[2]==="items"){
           state.itemPosts++;
           if(state.failNextItem || state.itemPosts === state.failItemAt){state.failNextItem=false;status=503;response={detail:"Simulated partial failure"};}
@@ -1252,3 +1264,30 @@ for (const reducedMotion of ['no-preference','reduce']) {
   expect(state.newTicketPosts).toBe(0);expect(state.paymentPosts).toBe(0);
  });
 }
+
+test("custom cocktails can be ordered on the same mobile tab at different prices", async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  const state=await mockedPOS(page,{role:"staff"});
+  state.tickets[0].items=[];
+  state.tickets[0].total=0;
+  state.activeMenu.items.unshift({id:42,name:"Custom Cocktail",category:"Cocktails",prices:{standard:800},inStock:true});
+  await page.goto("/tickets");
+  await page.getByRole("button",{name:/Test Walk-in/i}).click();
+  await page.getByRole("button",{name:/Add Item/i}).click();
+  const dialog=page.getByRole("dialog");
+  for (const price of [800,900]) {
+    await dialog.getByRole("button",{name:/Set price for Custom Cocktail/i}).click();
+    const priceInput=dialog.getByRole("textbox",{name:/Custom cocktail unit price/i});
+    await priceInput.fill(String(price));
+    await dialog.getByRole("button",{name:"Select at this price"}).click();
+    await expect(dialog.getByText("Custom Cocktail · ¥"+price,{exact:true})).toBeVisible();
+  }
+  await dialog.getByRole("button",{name:"Save (2)"}).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(()=>state.customItemPosts?.map(row=>row.price)).toEqual([800,900]);
+  expect(new Set(state.customItemPosts.map(row=>row.requestKey)).size).toBe(2);
+  expect(state.tickets[0].total).toBe(1700);
+  await page.reload();
+  await page.getByRole("button",{name:/Test Walk-in/i}).click();
+  await expect(page.getByText("Custom Cocktail",{exact:true})).toHaveCount(2);
+});

@@ -19,7 +19,7 @@ test("batched ticket additions await every server result before closing, keeping
   const picker = src("components/AddItemPicker.tsx");
   const hook = src("hooks/useTickets.ts");
   assert.match(picker, /const handleSave = async \(\) =>/);
-  assert.match(picker, /if \(await onAddItem\(selection\.item, selection\.priceKey, selection\.quantity\)\)/);
+  assert.match(picker, /await onAddItem\(selection\.item, selection\.priceKey, selection\.quantity\)/);
   assert.match(picker, /setSelectedItems\(failures\)/);
   assert.match(picker, /failures\.length === 0/);
   assert.match(picker, /forceCloseModal\(\)/);

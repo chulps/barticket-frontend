@@ -7,14 +7,14 @@ import SearchBar from "./MenuSearchBar";
 import AddStaffDrink from "./AddStaffDrink";
 import { useModal } from "../hooks/useModal";
 import { menuHaystack, menuLabel, useI18n } from "../i18n";
-import { addSelection, changeSelectionQuantity, type SelectedDrink } from "./quickEntry";
+import { addSelection, changeSelectionQuantity, isCustomCocktail, parseCustomDrinkPrice, type CustomDrinkPrice, type SelectedDrink } from "./quickEntry";
 import { notifyMutation } from "../utils/mutationFeedback";
 
 type AddItemPickerProps = {
     menu: MenuData;
     tickets: Ticket[];
     onAddStaffDrink: (staffId: number, menuItemId: number | null, priceKey: string, quantity: number, details?: { name: string; staffName: string; price: number }) => Promise<boolean>;
-    onAddItem: (item: MenuItem, priceKey: keyof Prices, quantity: number) => Promise<boolean>;
+    onAddItem: (item: MenuItem, priceKey: keyof Prices, quantity: number, custom?: CustomDrinkPrice) => Promise<boolean>;
 };
 
 export default function AddItemPicker({ menu, tickets, onAddItem, onAddStaffDrink }: AddItemPickerProps) {
@@ -23,19 +23,30 @@ export default function AddItemPicker({ menu, tickets, onAddItem, onAddStaffDrin
     const [search, setSearch] = useState("");
     const [showStaffDrink, setShowStaffDrink] = useState(false);
     const [selectedItems, setSelectedItems] = useState<SelectedDrink[]>([]);
+    const [pricing, setPricing] = useState<{ item: MenuItem; priceKey: keyof Prices; value: string }>();
+    const [lockedAttempts, setLockedAttempts] = useState<Set<string>>(() => new Set());
+    const priceInput = useRef<HTMLInputElement>(null);
     const submitting = useRef(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
 
     useEffect(() => {
-        registerCloseGuard(() => !submitting.current && (selectedItems.length === 0 || window.confirm(locale === "ja"
+        registerCloseGuard(() => !submitting.current && ((!pricing && selectedItems.length === 0) || window.confirm(locale === "ja"
             ? "選択したドリンクを破棄しますか？再度追加する前に伝票をご確認ください。"
             : "Discard the selected drinks? Check the ticket before adding them again.")));
         return () => registerCloseGuard(null);
-    }, [registerCloseGuard, selectedItems.length, locale]);
+    }, [registerCloseGuard, selectedItems.length, pricing, locale]);
+
+    const editingPrice = pricing !== undefined;
+    useEffect(() => {
+        if (editingPrice) {
+            priceInput.current?.focus();
+            priceInput.current?.select();
+        }
+    }, [editingPrice]);
 
     const handleSave = async () => {
-        if (submitting.current || selectedItems.length === 0) return;
+        if (submitting.current || pricing || selectedItems.length === 0) return;
         submitting.current = true;
         setSaving(true);
         setError("");
@@ -44,7 +55,10 @@ export default function AddItemPicker({ menu, tickets, onAddItem, onAddStaffDrin
         // Each line is a separate existing API operation, not one atomic batch.
         for (const selection of selectedItems) {
             try {
-                if (await onAddItem(selection.item, selection.priceKey, selection.quantity)) confirmed++;
+                const saved = selection.custom
+                    ? await onAddItem(selection.item, selection.priceKey, selection.quantity, selection.custom)
+                    : await onAddItem(selection.item, selection.priceKey, selection.quantity);
+                if (saved) confirmed++;
                 else failures.push(selection);
             } catch {
                 failures.push(selection);
@@ -60,6 +74,7 @@ export default function AddItemPicker({ menu, tickets, onAddItem, onAddStaffDrin
             return;
         }
         setSelectedItems(failures);
+        setLockedAttempts(new Set(failures.flatMap(({ custom }) => custom ? [custom.requestKey] : [])));
         const message = locale === "ja"
             ? `${confirmed}件を確認しました。${failures.length}件は未確認です。再操作する前に伝票をご確認ください。`
             : `${confirmed} confirmed; ${failures.length} unconfirmed. Check the ticket before trying again.`;
@@ -83,6 +98,7 @@ export default function AddItemPicker({ menu, tickets, onAddItem, onAddStaffDrin
 
     const renderItem = (item: MenuItem) => {
         const unavailable = item.inStock === false;
+        const customCocktail = isCustomCocktail(item.name);
         const options = (["standard", "15ml", "30ml"] as const)
             .filter((key) => item.prices?.[key] !== undefined);
         if (options.length === 0 && !unavailable) return null;
@@ -93,17 +109,23 @@ export default function AddItemPicker({ menu, tickets, onAddItem, onAddStaffDrin
                     <PriceButtons>
                         {options.map((priceKey) => (
                             <PriceButton key={priceKey} type="button" className="small hollow"
-                                disabled={saving}
-                                aria-label={locale === "ja"
+                                disabled={saving || Boolean(pricing)}
+                                aria-label={customCocktail
+                                    ? (locale === "ja" ? `${menuLabel(locale, item.name)}の価格を設定` : `Set price for ${menuLabel(locale, item.name)}`)
+                                    : locale === "ja"
                                     ? `${menuLabel(locale, item.name)}${priceKey === "standard" ? "" : ` ${priceKey}`} · ¥${item.prices[priceKey]!.toLocaleString()} を追加`
                                     : `Add ${menuLabel(locale, item.name)}${priceKey === "standard" ? "" : ` ${priceKey}`} · ¥${item.prices[priceKey]!.toLocaleString()}`}
                                 onClick={() => {
                                     if (saving) return;
+                                    if (customCocktail) {
+                                        setPricing({ item, priceKey, value: String(item.prices[priceKey]) });
+                                        return;
+                                    }
                                     setSelectedItems((previous) => addSelection(previous, item, priceKey));
                                     setSearch("");
                                 }}>
                                 {priceKey === "standard" ? "" : priceKey + " · "}
-                                ¥{item.prices[priceKey]!.toLocaleString()}
+                                {customCocktail ? (locale === "ja" ? "価格を設定" : "Set price") : `¥${item.prices[priceKey]!.toLocaleString()}`}
                             </PriceButton>
                         ))}
                     </PriceButtons>
@@ -118,7 +140,7 @@ export default function AddItemPicker({ menu, tickets, onAddItem, onAddStaffDrin
                 <button type="button" className={!showStaffDrink ? "selected" : ""} aria-pressed={!showStaffDrink}
                     disabled={saving} onClick={() => setShowStaffDrink(false)}>{locale === "ja" ? "メニュー" : "Menu"}</button>
                 <button type="button" className={showStaffDrink ? "selected" : ""} aria-pressed={showStaffDrink}
-                    disabled={saving} onClick={() => setShowStaffDrink(true)}>{locale === "ja" ? "スタッフドリンク" : "Staff Drink"}</button>
+                    disabled={saving || Boolean(pricing)} onClick={() => setShowStaffDrink(true)}>{locale === "ja" ? "スタッフドリンク" : "Staff Drink"}</button>
             </ModeSwitch>
             {showStaffDrink ? <AddStaffDrink menu={menu} onAdd={(staffId, menuItemId, priceKey, quantity, details) => {
                 return onAddStaffDrink(staffId, menuItemId, priceKey, quantity, details).then(confirmed => {
@@ -130,16 +152,35 @@ export default function AddItemPicker({ menu, tickets, onAddItem, onAddStaffDrin
                 });
             }} /> : <>
                 <SearchBarContainer><SearchBar value={search} onChange={setSearch} /></SearchBarContainer>
+                {pricing && (
+                    <CustomPriceForm onSubmit={(event) => {
+                        event.preventDefault();
+                        const unitPrice = parseCustomDrinkPrice(pricing.value);
+                        if (unitPrice === undefined || submitting.current) return;
+                        const custom = { unitPrice, requestKey: crypto.randomUUID() };
+                        setSelectedItems((current) => [...current, { item: pricing.item, priceKey: pricing.priceKey, quantity: 1, custom }]);
+                        setPricing(undefined);
+                    }}>
+                        <label>{locale === "ja" ? "カスタムカクテルの単価（円）" : "Custom cocktail unit price (¥)"}
+                            <input ref={priceInput} type="text" inputMode="numeric" value={pricing.value}
+                                onChange={(event) => setPricing({ ...pricing, value: event.target.value })} />
+                        </label>
+                        <button type="button" onClick={() => setPricing(undefined)}>{t("cancel")}</button>
+                        <button type="submit" disabled={parseCustomDrinkPrice(pricing.value) === undefined}>
+                            {locale === "ja" ? "この価格で選択" : "Select at this price"}
+                        </button>
+                    </CustomPriceForm>
+                )}
                 {selectedItems.length > 0 && (
                     <SelectedItems aria-label={locale === "ja" ? "選択した商品" : "Selected drinks"}>
-                        {selectedItems.map(({ item, priceKey, quantity }) => (
-                            <Selection key={item.id + "-" + priceKey}>
-                                <SelectionLabel>{menuLabel(locale, item.name)}{priceKey !== "standard" ? " · " + priceKey : ""}</SelectionLabel>
-                                <QuantityButton type="button" aria-label={locale === "ja" ? `${menuLabel(locale, item.name)}${priceKey === "standard" ? "" : ` ${priceKey}`} の数量を減らす` : `Decrease quantity of ${menuLabel(locale, item.name)}${priceKey === "standard" ? "" : ` ${priceKey}`}`}
-                                    disabled={saving} onClick={() => setSelectedItems((current) => changeSelectionQuantity(current, item.id, priceKey, -1))}>−</QuantityButton>
+                        {selectedItems.map(({ item, priceKey, quantity, custom }) => (
+                            <Selection key={custom?.requestKey ?? item.id + "-" + priceKey}>
+                                <SelectionLabel>{menuLabel(locale, item.name)}{priceKey !== "standard" ? " · " + priceKey : ""}{custom ? ` · ¥${custom.unitPrice.toLocaleString()}` : ""}</SelectionLabel>
+                                <QuantityButton type="button" aria-label={locale === "ja" ? `${menuLabel(locale, item.name)}${priceKey === "standard" ? "" : ` ${priceKey}`}${custom ? ` ¥${custom.unitPrice}` : ""} の数量を減らす` : `Decrease quantity of ${menuLabel(locale, item.name)}${priceKey === "standard" ? "" : ` ${priceKey}`}${custom ? ` ¥${custom.unitPrice}` : ""}`}
+                                    disabled={saving || (custom ? lockedAttempts.has(custom.requestKey) : false)} onClick={() => setSelectedItems((current) => changeSelectionQuantity(current, item.id, priceKey, -1, custom?.requestKey))}>−</QuantityButton>
                                 <span aria-label={locale === "ja" ? "数量" : "Quantity"}>{quantity}</span>
-                                <QuantityButton type="button" aria-label={locale === "ja" ? `${menuLabel(locale, item.name)}${priceKey === "standard" ? "" : ` ${priceKey}`} の数量を増やす` : `Increase quantity of ${menuLabel(locale, item.name)}${priceKey === "standard" ? "" : ` ${priceKey}`}`} disabled={saving || quantity >= 99}
-                                    onClick={() => setSelectedItems((current) => changeSelectionQuantity(current, item.id, priceKey, 1))}>+</QuantityButton>
+                                <QuantityButton type="button" aria-label={locale === "ja" ? `${menuLabel(locale, item.name)}${priceKey === "standard" ? "" : ` ${priceKey}`}${custom ? ` ¥${custom.unitPrice}` : ""} の数量を増やす` : `Increase quantity of ${menuLabel(locale, item.name)}${priceKey === "standard" ? "" : ` ${priceKey}`}${custom ? ` ¥${custom.unitPrice}` : ""}`} disabled={saving || quantity >= 99 || (custom ? lockedAttempts.has(custom.requestKey) : false)}
+                                    onClick={() => setSelectedItems((current) => changeSelectionQuantity(current, item.id, priceKey, 1, custom?.requestKey))}>+</QuantityButton>
                             </Selection>
                         ))}
                     </SelectedItems>
@@ -160,7 +201,7 @@ export default function AddItemPicker({ menu, tickets, onAddItem, onAddStaffDrin
                 {selectedItems.length > 0 && (
                     <Footer>
                         <CancelButton type="button" disabled={saving} onClick={closeModal}>{t("cancel")}</CancelButton>
-                        <SaveButton type="button" disabled={saving} onClick={() => void handleSave()}>
+                        <SaveButton type="button" disabled={saving || Boolean(pricing)} onClick={() => void handleSave()}>
                             {saving ? (locale === "ja" ? "追加中…" : "Adding…")
                                 : t("saveCount", { count: selectedItems.reduce((sum, item) => sum + item.quantity, 0) })}
                         </SaveButton>
@@ -170,6 +211,14 @@ export default function AddItemPicker({ menu, tickets, onAddItem, onAddStaffDrin
         </>
     );
 }
+
+const CustomPriceForm = styled.form`
+    display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-1);
+    padding: var(--space-1) var(--space-2); flex-shrink: 0;
+    label { flex: 1 1 12rem; }
+    input { display: block; width: 100%; min-height: 44px; }
+    button { width: auto; min-height: 44px; }
+`;
 
 const ItemList = styled.div`
     display: flex; flex-direction: column; gap: var(--space-2);
