@@ -88,13 +88,15 @@ export default function PaymentModal({
     const [error, setError] = useState("");
 
     const balanceTicket = receipt ?? ticket;
-    const ticketTotal = balanceTicket.serverTotal ?? balanceTicket.items.reduce(
+    const ticketTotal = ticket.serverTotal ?? ticket.items.reduce(
         (sum, item) => sum + item.subtotal,
         0
     );
     // #91 charges ONLY the outstanding balance when an already-paid customer
     // returns. Never display the historical total as the next amount to collect.
-    const total = balanceTicket.balanceDue ?? Math.max(0, ticketTotal - (balanceTicket.amountPaid ?? 0));
+    const initialBalance = ticket.balanceDue ?? Math.max(0, ticketTotal - (ticket.amountPaid ?? 0));
+    const confirmedBalance = receipt ? verifiedRemainingBalance(receipt) : null;
+    const total = confirmedBalance ?? initialBalance;
     const isReceivable = ticket.serviceStatus === "completed" && ticket.deferredAt != null;
     const [currentBusinessDate] = useState(() => businessDateJst(Date.now()));
     const serviceBusinessDate = ticket.serviceBusinessDate ?? businessDateJst(ticket.created_at * 1000);
@@ -198,7 +200,7 @@ export default function PaymentModal({
                     ? (locale === "ja" ? `未払い残高: ¥${verifiedRemainingBalance(receipt)!.toLocaleString()}` : `Remaining balance: ¥${verifiedRemainingBalance(receipt)!.toLocaleString()}`)
                     : (locale === "ja" ? "残高は未確認です。伝票の支払い履歴を確認してください。" : "Balance unavailable. Check the ticket’s payment history.")}</p>
                 {receipt && verifiedRemainingBalance(receipt) === 0 && <p>{locale === "ja" ? "全額お支払い済み" : "Fully settled"}</p>}
-                {receipt && useSplit && receipt.status === "open" && total > 0 && <button type="button" onClick={() => {
+                {receipt && useSplit && receipt.status === "open" && confirmedBalance !== null && total > 0 && <button type="button" onClick={() => {
                     const remainingShares = Number.isSafeInteger(shareCount) ? Math.max(1, Math.min(total, shareCount - 1)) : 1;
                     setShares(String(remainingShares));
                     setAmount(String(Math.ceil(total / remainingShares)));

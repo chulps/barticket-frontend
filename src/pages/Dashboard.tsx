@@ -242,7 +242,7 @@ export default function Dashboard({
     const saved = await payTicket(ticketId, paymentType, amount, idempotencyKey, collection);
     if (!saved || paymentSession.current !== startedSession) return null;
     if (paymentView.current !== startedView) return saved;
-    if (saved.status === "paid") confirmAction("paid", saved);
+    confirmAction("paid", saved);
 
     // Follow the confirmed response, not an amount calculated before the request.
     setActiveTab(saved.status);
