@@ -8,7 +8,7 @@ import ReopenTicketModal from "./ReopenTicketModal";
 import DeferPaymentModal from "./DeferPaymentModal";
 
 // Types
-import type { CollectionDateConfirmation, PaymentType, Ticket } from "../../types/Ticket";
+import type { PaymentCollection, PaymentType, Ticket } from "../../types/Ticket";
 
 // Hooks
 import { useModal } from "../../hooks/useModal";
@@ -28,7 +28,7 @@ type TicketActionsProps = {
         paymentType: PaymentType,
         amount: number,
         idempotencyKey?: string,
-        collection?: CollectionDateConfirmation,
+        collection?: PaymentCollection,
     ) => Promise<Ticket | null>;
     onDeferTicket: (ticketId: number, body: { reason: string; confirmed_balance: number; note?: string; follow_up_date?: string }) => Promise<boolean>;
 

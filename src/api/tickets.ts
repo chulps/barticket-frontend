@@ -2,7 +2,7 @@ import type { PaymentDateCorrection } from "../components/paymentDateCorrectionP
 import { ticketListPath, type TicketReadScope } from "../hooks/ticketReadScope";
 // api/tickets.ts
 
-import type { CollectionDateConfirmation, PaymentType, Ticket } from "../types/Ticket";
+import type { PaymentCollection, PaymentType, Ticket } from "../types/Ticket";
 import { apiRequest } from "./client";
 
 // The cover charge is stored as guest_count on the backend; the UI shows it as a line.
@@ -208,7 +208,7 @@ export const ticketsApi = {
             method: "DELETE",
         }),
 
-    pay: (ticketId: number, method: PaymentType, amount?: number, idempotencyKey?: string, collection?: CollectionDateConfirmation) =>
+    pay: (ticketId: number, method: PaymentType, amount?: number, idempotencyKey?: string, collection?: PaymentCollection) =>
         apiRequest<ApiTicket>(`/tickets/${ticketId}/pay`, {
             method: "POST",
             body: { method, ...(amount === undefined ? {} : { amount }), ...collection },

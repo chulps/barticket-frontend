@@ -27,6 +27,12 @@ export default function PaymentDateHistory({ ticket, canCorrect }: { ticket: Tic
                 title: ja ? "回収営業日を修正" : "Correct collection date", maxWidth: "560px",
                 content: <PaymentDateCorrectionDialog ticketId={ticket.id} paymentId={payment.id!} />,
             })}>{ja ? "回収営業日を修正" : "Correct collection date"} · #{payment.id}</button> : null}
+            {canCorrect && payment.id && payment.voided_at == null && payment.split_checkout ? <button type="button" className="small hollow secondary" onClick={() => openModal({
+                title: ja ? "分割払いの記録を取り消す" : "Void split payment record",
+                maxWidth: "480px",
+                content: <SplitPaymentVoidDialog ticketId={ticket.id} paymentId={payment.id!}
+                    amount={payment.amount} method={paymentMethodLabel(payment.type, locale)} />,
+            })}>{ja ? "分割払いの記録を取り消す" : "Void split payment record"} · #{payment.id}</button> : null}
         </li>)}</ul>
         {(ticket.receivableHistory ?? []).filter(row => row.type === "payment_date_corrected").map((row, index) => {
             const audit = correctionAudit(row.note);
@@ -130,5 +136,61 @@ function PaymentDateCorrectionDialog({ ticketId, paymentId }: { ticketId: number
             <button type="button" className="hollow secondary" disabled={busy} onClick={closeModal}>{saved ? (ja ? "完了" : "Done") : (ja ? "キャンセル" : "Cancel")}</button>
             {!saved ? <button type="submit" disabled={busy || loading || !!blocked || !confirmed || (!attempt && !body)}>{busy ? (ja ? "保存中…" : "Saving…") : attempt ? (ja ? "同じ修正を再確認" : "Retry same correction") : (ja ? "日付修正を保存" : "Save date correction")}</button> : null}
         </div>
+    </form>;
+}
+
+function SplitPaymentVoidDialog({ ticketId, paymentId, amount, method }: { ticketId: number; paymentId: number; amount: number; method: string }) {
+    const { locale } = useI18n();
+    const ja = locale === "ja";
+    const { closeModal, registerCloseGuard } = useModal();
+    const [reason, setReason] = useState("");
+    const [saving, setSaving] = useState(false);
+    const [result, setResult] = useState("");
+    const pending = useRef(false);
+    const session = useRef(getToken());
+    const attemptedReason = useRef<string | null>(null);
+    const [saved, setSaved] = useState(false);
+    useEffect(() => {
+        registerCloseGuard(() => !pending.current);
+        return () => registerCloseGuard(null);
+    }, [registerCloseGuard]);
+
+    async function submit() {
+        if (pending.current || saved || session.current !== getToken() || !reason.trim()) return;
+        const exactReason = attemptedReason.current ?? reason.trim();
+        attemptedReason.current = exactReason;
+        pending.current = true;
+        setSaving(true);
+        setResult("");
+        try {
+            const response = await ticketsApi.voidPayment(ticketId, paymentId, exactReason);
+            if (session.current !== getToken()) return;
+            if (response.id !== ticketId || !response.payments?.some(payment => payment.id === paymentId && payment.voided_at != null)) {
+                throw new Error("Unconfirmed void");
+            }
+            window.dispatchEvent(new CustomEvent("barticket-push", { detail: { eventType: "ticket_updated", ticketId } }));
+            for (const name of ["barticket-analytics-updated", "barticket-receivables-updated"]) window.dispatchEvent(new Event(name));
+            setSaved(true);
+            setResult(ja ? "POS記録を取り消しました。返金は行っていません。" : "POS record voided. No refund was issued.");
+        } catch {
+            if (session.current === getToken()) setResult(ja
+                ? "取消を確認できませんでした。支払い履歴を確認してください。"
+                : "Void not confirmed. Check payment history before recording another payment.");
+        } finally {
+            pending.current = false;
+            setSaving(false);
+        }
+    }
+
+    return <form onSubmit={event => { event.preventDefault(); void submit(); }} style={{ display: "grid", gap: "var(--space-2)" }}>
+        <p>{method} · ¥{amount.toLocaleString("ja-JP")}</p>
+        <p>{ja ? "この操作はPOSの記録のみを取り消します。現金やカードの返金は行いません。" : "This only voids the POS entry. It does not refund cash or reverse a card charge."}</p>
+        {!saved && <label>{ja ? "取消理由" : "Reason for voiding"}
+            <textarea value={reason} maxLength={255} required disabled={saving || attemptedReason.current !== null}
+                onChange={event => setReason(event.target.value)} />
+        </label>}
+        {result && <p role={saved ? "status" : "alert"}>{result}</p>}
+        {!saved && <button type="submit" disabled={saving || !reason.trim()}>{ja ? "POS記録を取り消す" : "Void POS record"}</button>}
+        <button type="button" className="hollow" disabled={saving} onClick={closeModal}>{ja ? "閉じる" : "Close"}</button>
     </form>;
 }

@@ -1,10 +1,10 @@
-import type { CollectionDateConfirmation, PaymentType } from "../types/Ticket";
+import type { PaymentCollection, PaymentType } from "../types/Ticket";
 
 export type PaymentAttempt = Readonly<{
     key: string;
     method: PaymentType;
     amount: number;
-    collection?: CollectionDateConfirmation;
+    collection?: PaymentCollection;
 }>;
 
 // Tab/session memory only: no credentials, browser storage or automatic replay.
@@ -46,8 +46,9 @@ export function verifiedRemainingBalance(ticket: { balanceDue?: number }): numbe
     return Number.isSafeInteger(ticket.balanceDue) && ticket.balanceDue! >= 0 ? ticket.balanceDue! : null;
 }
 
-export function matchesPaymentAttempt(attempt: PaymentAttempt | undefined, key: string | undefined, method: string, amount: number | undefined, collection?: CollectionDateConfirmation): boolean {
+export function matchesPaymentAttempt(attempt: PaymentAttempt | undefined, key: string | undefined, method: string, amount: number | undefined, collection?: PaymentCollection): boolean {
     return Boolean(attempt && key === attempt.key && method === attempt.method && amount === attempt.amount
         && collection?.collection_business_date === attempt.collection?.collection_business_date
-        && collection?.collection_date_reason === attempt.collection?.collection_date_reason);
+        && collection?.collection_date_reason === attempt.collection?.collection_date_reason
+        && collection?.split_expected_balance === attempt.collection?.split_expected_balance);
 }

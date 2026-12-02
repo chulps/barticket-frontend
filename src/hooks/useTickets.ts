@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 
 // import types
 import type { MenuItem, Prices } from "../types/Menu";
-import type { CollectionDateConfirmation, PaymentType, Ticket } from "../types/Ticket";
+import type { PaymentCollection, PaymentType, Ticket } from "../types/Ticket";
 
 // import api
 import { COVER_ITEM_ID, ticketsApi, toTicket, type ApiTicket } from "../api/tickets";
@@ -543,7 +543,7 @@ export function useTickets(shiftId: number | null = null) {
     terminalMutation(ticketId, "open", () => enqueue(ticketId, () => ticketsApi.cancel(ticketId), undefined, true))
       .then(saved => { if (saved) notifyMutation("success", locale === "ja" ? "伝票をキャンセルしました" : "Ticket cancelled"); return saved; });
 
-  const payTicket = (ticketId: number, paymentType: PaymentType, amount?: number, idempotencyKey?: string, collection?: CollectionDateConfirmation) => {
+  const payTicket = (ticketId: number, paymentType: PaymentType, amount?: number, idempotencyKey?: string, collection?: PaymentCollection) => {
     const attempt = paymentAttemptRecovery.get(ticketId);
     const session = paymentAttemptRecovery.session();
     const exactAttempt = matchesPaymentAttempt(attempt, idempotencyKey, paymentType, amount, collection);

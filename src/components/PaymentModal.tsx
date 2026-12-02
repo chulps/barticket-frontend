@@ -9,7 +9,7 @@ import { nextSelectorIndex } from "./selectorNavigation";
 import styled from "styled-components";
 
 import { useModal } from "../hooks/useModal";
-import type { CollectionDateConfirmation, PaymentType, Ticket } from "../types/Ticket";
+import type { PaymentCollection, PaymentType, Ticket } from "../types/Ticket";
 
 import Icon from "../components/Icon"
 import { useI18n, type MessageKey } from "../i18n";
@@ -19,7 +19,7 @@ type IconName = React.ComponentProps<typeof Icon>["name"];
 type PaymentModalProps = {
     ticket: Ticket;
     canConfirmCollectionDate?: boolean;
-    onConfirm: (paymentType: PaymentType, amount: number, idempotencyKey?: string, collection?: CollectionDateConfirmation) => Promise<Ticket | null>;
+    onConfirm: (paymentType: PaymentType, amount: number, idempotencyKey?: string, collection?: PaymentCollection) => Promise<Ticket | null>;
 };
 
 
@@ -83,15 +83,20 @@ export default function PaymentModal({
     const [saving, setSaving] = useState(false);
     const [attempted, setAttempted] = useState(Boolean(recovered));
     const [receipt, setReceipt] = useState<Ticket | null>(null);
+    const [split, setSplit] = useState(recovered?.collection?.split_expected_balance !== undefined);
+    const [shares, setShares] = useState("2");
     const [error, setError] = useState("");
 
+    const balanceTicket = receipt ?? ticket;
     const ticketTotal = ticket.serverTotal ?? ticket.items.reduce(
         (sum, item) => sum + item.subtotal,
         0
     );
     // #91 charges ONLY the outstanding balance when an already-paid customer
     // returns. Never display the historical total as the next amount to collect.
-    const total = ticket.balanceDue ?? Math.max(0, ticketTotal - (ticket.amountPaid ?? 0));
+    const initialBalance = ticket.balanceDue ?? Math.max(0, ticketTotal - (ticket.amountPaid ?? 0));
+    const confirmedBalance = receipt ? verifiedRemainingBalance(receipt) : null;
+    const total = confirmedBalance ?? initialBalance;
     const isReceivable = ticket.serviceStatus === "completed" && ticket.deferredAt != null;
     const [currentBusinessDate] = useState(() => businessDateJst(Date.now()));
     const serviceBusinessDate = ticket.serviceBusinessDate ?? businessDateJst(ticket.created_at * 1000);
@@ -105,6 +110,10 @@ export default function PaymentModal({
     const [amount, setAmount] = useState(String(recovered?.amount ?? total));
     const idempotencyKey = useRef(recovered?.key ?? crypto.randomUUID());
     const numericAmount = Number(amount);
+    const shareCount = Number(shares);
+    const equalShare = Number.isSafeInteger(shareCount) && shareCount >= 2 && shareCount <= Math.min(20, total)
+        ? Math.ceil(total / shareCount) : null;
+    const useSplit = split && !isReceivable;
 
     useEffect(() => {
         registerCloseGuard(() => {
@@ -122,9 +131,10 @@ export default function PaymentModal({
         if (!attempted && (!dateConfirmed || !Number.isSafeInteger(numericAmount) || numericAmount < 1 || numericAmount > total)) return;
         const attempt = paymentAttemptRecovery.remember(ticket.id, {
             key: idempotencyKey.current, method: paymentType, amount: numericAmount,
-            collection: requiresDate ? {
-                collection_business_date: collectionDate,
-                collection_date_reason: collectionReason.trim(),
+            collection: useSplit || requiresDate ? {
+                ...(requiresDate ? { collection_business_date: collectionDate,
+                    collection_date_reason: collectionReason.trim() } : {}),
+                ...(useSplit ? { split_expected_balance: total } : {}),
             } : undefined,
         });
         if (!attempt) {
@@ -190,6 +200,15 @@ export default function PaymentModal({
                     ? (locale === "ja" ? `未払い残高: ¥${verifiedRemainingBalance(receipt)!.toLocaleString()}` : `Remaining balance: ¥${verifiedRemainingBalance(receipt)!.toLocaleString()}`)
                     : (locale === "ja" ? "残高は未確認です。伝票の支払い履歴を確認してください。" : "Balance unavailable. Check the ticket’s payment history.")}</p>
                 {receipt && verifiedRemainingBalance(receipt) === 0 && <p>{locale === "ja" ? "全額お支払い済み" : "Fully settled"}</p>}
+                {receipt && useSplit && receipt.status === "open" && confirmedBalance !== null && total > 0 && <button type="button" onClick={() => {
+                    const remainingShares = Number.isSafeInteger(shareCount) ? Math.max(1, Math.min(total, shareCount - 1)) : 1;
+                    setShares(String(remainingShares));
+                    setAmount(String(Math.ceil(total / remainingShares)));
+                    idempotencyKey.current = crypto.randomUUID();
+                    resolved.current = false;
+                    setAttempted(false);
+                    setStep("select");
+                }}>{locale === "ja" ? "次の支払いを記録" : "Record next payment"}</button>}
             </SuccessContainer>
         );
     }
@@ -197,13 +216,28 @@ export default function PaymentModal({
     return (
         <Container>
             <TotalContainer>
-                {(ticket.amountPaid ?? 0) > 0 && <small>
-                    {locale === "ja" ? "お支払い済み" : "Previously paid"}: ¥{(ticket.amountPaid ?? 0).toLocaleString()}
+                {(balanceTicket.amountPaid ?? 0) > 0 && <small>
+                    {locale === "ja" ? "お支払い済み" : "Previously paid"}: ¥{(balanceTicket.amountPaid ?? 0).toLocaleString()}
                 </small>}
                 <Amount>
                     ¥{total.toLocaleString()}
                 </Amount>
-                {isReceivable ? <label style={{ display: "grid", gap: "var(--space-1)", marginTop: "var(--space-2)" }}>
+                {!isReceivable && total > 1 && <button type="button" className="hollow"
+                    aria-expanded={useSplit} disabled={saving || attempted} onClick={() => {
+                        setSplit(!split);
+                        if (split) setAmount(String(total));
+                    }}>{useSplit ? (locale === "ja" ? "一括払い" : "Pay in full") : (locale === "ja" ? "分けて支払う" : "Split payment")}</button>}
+                {useSplit && <div style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: "var(--space-1)" }}>
+                    <label>{locale === "ja" ? "残りの人数" : "People still to pay"}
+                        <input type="number" min={1} max={Math.min(20, total)} step={1} inputMode="numeric" value={shares}
+                            onChange={event => setShares(event.target.value)} disabled={saving || attempted} />
+                    </label>
+                    <button type="button" className="hollow" disabled={saving || attempted || equalShare === null}
+                        onClick={() => { if (equalShare !== null) setAmount(String(equalShare)); }}>
+                        {locale === "ja" ? "均等に分ける" : "Use equal share"}
+                    </button>
+                </div>}
+                {isReceivable || useSplit ? <label style={{ display: "grid", gap: "var(--space-1)", marginTop: "var(--space-2)" }}>
                     <span>{locale === "ja" ? "今回受け取る金額" : "Amount collected now"}</span>
                     <input type="number" min={1} max={total} step={1} inputMode="numeric"
                         value={amount} onChange={event => setAmount(event.target.value)} disabled={saving || attempted} />

@@ -9,7 +9,7 @@ import TicketActions from "./TicketActions";
 import { useI18n } from "../../i18n";
 
 // Types
-import type { CollectionDateConfirmation, PaymentType, Ticket } from "../../types/Ticket";
+import type { PaymentCollection, PaymentType, Ticket } from "../../types/Ticket";
 
 type TicketFooterProps = {
     ticket: Ticket;
@@ -26,7 +26,7 @@ type TicketFooterProps = {
         paymentType: PaymentType,
         amount: number,
         idempotencyKey?: string,
-        collection?: CollectionDateConfirmation,
+        collection?: PaymentCollection,
     ) => Promise<Ticket | null>;
     onDeferTicket: (ticketId: number, body: { reason: string; confirmed_balance: number; note?: string; follow_up_date?: string }) => Promise<boolean>;
 
