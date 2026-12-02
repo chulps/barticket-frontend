@@ -52,3 +52,14 @@ test('all modal close paths share synchronous pending guard and session memory c
  assert.match(modal,/verifiedRemainingBalance\(receipt\) === 0/);
  assert.doesNotMatch(modal,/t\("paymentComplete"\)/);
 });
+
+test('ambiguous split payment retry preserves the expected balance and method', () => {
+ const store = createPaymentAttemptRecovery();
+ const collection = {split_expected_balance:1000};
+ const split = store.remember(11, {...intent, amount:400, collection});
+ store.markUncertain(split);
+ assert.equal(matchesPaymentAttempt(split, intent.key, 'cash', 400, collection), true);
+ assert.equal(matchesPaymentAttempt(split, intent.key, 'cash', 400, {split_expected_balance:600}), false);
+ assert.equal(matchesPaymentAttempt(split, intent.key, 'card', 400, collection), false);
+ assert.equal(matchesPaymentAttempt(split, intent.key, 'cash', 400, undefined), false);
+});

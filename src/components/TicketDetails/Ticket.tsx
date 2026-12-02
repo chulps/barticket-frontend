@@ -16,7 +16,7 @@ import TicketFooter from "./TicketFooter"
 
 // import types
 import type { MenuData, MenuItem, Prices } from "../../types/Menu";
-import type { CollectionDateConfirmation, Ticket, PaymentType } from "../../types/Ticket";
+import type { PaymentCollection, Ticket, PaymentType } from "../../types/Ticket";
 
 // types/props
 type TicketDetailsProps = {
@@ -61,7 +61,7 @@ type TicketDetailsProps = {
         paymentType: PaymentType,
         amount: number,
         idempotencyKey?: string,
-        collection?: CollectionDateConfirmation,
+        collection?: PaymentCollection,
     ) => Promise<Ticket | null>;
 
     onDeferTicket: (ticketId: number, body: { reason: string; confirmed_balance: number; note?: string; follow_up_date?: string }) => Promise<boolean>;

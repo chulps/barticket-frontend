@@ -3,6 +3,8 @@ export type CollectionDateConfirmation = {
   collection_date_reason: string;
 };
 
+export type PaymentCollection = Partial<CollectionDateConfirmation> & { split_expected_balance?: number };
+
 export type PaymentType = "cash" | "card" | "paypay" | "other";
 
 export type Payment = {

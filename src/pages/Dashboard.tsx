@@ -18,7 +18,7 @@ import TicketSidebar from "../components/TicketSidebar";
 
 // import types
 import type { MenuData } from "../types/Menu";
-import type { CollectionDateConfirmation, Ticket, PaymentType } from "../types/Ticket"
+import type { PaymentCollection, Ticket, PaymentType } from "../types/Ticket"
 
 // import hooks 
 import { useTickets } from "../hooks/useTickets"; // (business logic for creating or updating tickets)
@@ -235,14 +235,14 @@ export default function Dashboard({
     paymentType: PaymentType,
     amount: number,
     idempotencyKey?: string,
-    collection?: CollectionDateConfirmation,
+    collection?: PaymentCollection,
   ) => {
     const startedView = paymentView.current;
     const startedSession = paymentSession.current;
     const saved = await payTicket(ticketId, paymentType, amount, idempotencyKey, collection);
     if (!saved || paymentSession.current !== startedSession) return null;
     if (paymentView.current !== startedView) return saved;
-    confirmAction("paid", saved);
+    if (saved.status === "paid") confirmAction("paid", saved);
 
     // Follow the confirmed response, not an amount calculated before the request.
     setActiveTab(saved.status);

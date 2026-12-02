@@ -16,6 +16,9 @@ export default function ReceiptPreview({ ticket }: { ticket: Ticket }) {
     const { locale } = useI18n();
     const { closeModal } = useModal();
     const ja = locale === "ja";
+    const recordedPayments = ticket.payments?.filter(payment => !payment.voided_at) ?? [];
+    const splitLabel = recordedPayments.length > 1 ? recordedPayments.map(payment =>
+        `${paymentMethodLabel(payment.type, locale)} ¥${payment.amount.toLocaleString("ja-JP")}`).join(" + ") : null;
     const [email, setEmail] = useState("");
     const [touched, setTouched] = useState(false);
     const [notice, setNotice] = useState("");
@@ -89,7 +92,7 @@ export default function ReceiptPreview({ ticket }: { ticket: Ticket }) {
                     hour: "2-digit", minute: "2-digit",
                 }) + " JST"
                 : (ja ? "支払日時未確認" : "Payment time not verified")}</p>
-            <p>{ja ? "決済方法" : "Payment method"}: {ticket.payment ? paymentMethodLabel(ticket.payment.type, locale) : (ja ? "不明" : "Unknown")}</p>
+            <p>{ja ? "決済方法" : "Payment method"}: {splitLabel ?? (ticket.payment ? paymentMethodLabel(ticket.payment.type, locale) : (ja ? "不明" : "Unknown"))}</p>
             <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
                 {ticket.items.map((item, index) =>
                     <li key={item.id + ":" + index} style={{

@@ -12,6 +12,9 @@ type Props = {
 
 export default function PaidTicketSummary({ ticket }: Props) {
     const { t, locale } = useI18n();
+    const recordedPayments = ticket.payments?.filter(payment => !payment.voided_at) ?? [];
+    const splitLabel = recordedPayments.length > 1 ? recordedPayments.map(payment =>
+        `${paymentMethodLabel(payment.type, locale)} ¥${payment.amount.toLocaleString("ja-JP")}`).join(" + ") : null;
 
     return (
         <Dialog>
@@ -41,9 +44,9 @@ export default function PaidTicketSummary({ ticket }: Props) {
                     {t("paymentType")}
                 </ValueLabel>
                 <Value>
-                    {ticket.payment
+                    {splitLabel ?? (ticket.payment
                         ? paymentMethodLabel(ticket.payment.type, locale)
-                        : "-"}
+                        : "-")}
                 </Value>
             </Row>
             <Row>
