@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 
 // import types
 import type { MenuItem, Prices } from "../types/Menu";
-import type { PaymentCollection, PaymentType, Ticket } from "../types/Ticket";
+import type { CheckChange, PaymentCollection, PaymentType, Ticket } from "../types/Ticket";
 
 // import api
 import { COVER_ITEM_ID, ticketsApi, toTicket, type ApiTicket } from "../api/tickets";
@@ -539,6 +539,46 @@ export function useTickets(shiftId: number | null = null) {
     return request().finally(() => terminalPending.current.delete(ticketId));
   };
 
+  // Lock both sides of a combine in the shared write path, not just the dialog.
+  // Never replace the revisions the operator reviewed with fresher revisions.
+  const rearrangeCheck = async (ticketId: number, change: CheckChange, key: string) => {
+    const ids = change.kind === "combine" ? [ticketId, change.body.source_ticket_id] : [ticketId];
+    if (new Set(ids).size !== ids.length || ids.some(id =>
+      !Number.isSafeInteger(id) || terminalPending.current.has(id))) {
+      throw new ApiError(409, "Ticket update already in progress");
+    }
+    ids.forEach(flushRename);
+    ids.forEach(id => terminalPending.current.add(id));
+    pendingWrites.current += 1;
+    localRevision.current += 1;
+    const token = getToken();
+    const isCurrent = () => getToken() === token;
+    try {
+      await Promise.all(ids.map(id => queues.current.get(id)));
+      if (!isCurrent()) throw new ApiError(401, "Session changed");
+      const response = change.kind === "split"
+        ? await ticketsApi.split(ticketId, change.body, key)
+        : await ticketsApi.combine(ticketId, change.body, key);
+      if (!isCurrent()) throw new ApiError(401, "Session changed");
+      const next = applyServerTicket(response);
+      // A consumed source might be archived or absent. The full list is
+      // authoritative either way; failed reconciliation never replays a write.
+      await Promise.allSettled([...new Set([...ids, next.id])].map(async id => {
+        const refreshed = await ticketsApi.get(id);
+        if (isCurrent()) applyServerTicket(refreshed);
+      }));
+      if (!isCurrent()) throw new ApiError(401, "Session changed");
+      notifyMutation("success", change.kind === "split"
+        ? (locale === "ja" ? "伝票を分けました" : "Check split")
+        : (locale === "ja" ? "伝票をまとめました" : "Checks combined"));
+      return next;
+    } finally {
+      ids.forEach(id => terminalPending.current.delete(id));
+      pendingWrites.current -= 1;
+      if (isCurrent()) window.dispatchEvent(new Event("barticket-retry-tickets"));
+    }
+  };
+
   const cancelTicket = (ticketId: number) =>
     terminalMutation(ticketId, "open", () => enqueue(ticketId, () => ticketsApi.cancel(ticketId), undefined, true))
       .then(saved => { if (saved) notifyMutation("success", locale === "ja" ? "伝票をキャンセルしました" : "Ticket cancelled"); return saved; });
@@ -588,6 +628,7 @@ export function useTickets(shiftId: number | null = null) {
     payTicket,
     deferTicket,
     reopenTicket,
+    rearrangeCheck,
   };
 }
 

@@ -2,7 +2,7 @@ import type { PaymentDateCorrection } from "../components/paymentDateCorrectionP
 import { ticketListPath, type TicketReadScope } from "../hooks/ticketReadScope";
 // api/tickets.ts
 
-import type { PaymentCollection, PaymentType, Ticket } from "../types/Ticket";
+import type { CheckRevision, CombineCheckBody, PaymentCollection, PaymentType, SplitCheckBody, Ticket } from "../types/Ticket";
 import { apiRequest } from "./client";
 
 // The cover charge is stored as guest_count on the backend; the UI shows it as a line.
@@ -24,6 +24,8 @@ type ApiTicketItem = {
 };
 
 export type ApiTicket = {
+    check_revision?: CheckRevision;
+    can_rearrange_checks?: boolean;
     id: number;
     name: string;
     status: Ticket["status"];
@@ -79,6 +81,8 @@ export function toTicket(api: ApiTicket): Ticket {
 
     return {
         id: api.id,
+        checkRevision: api.check_revision,
+        canRearrangeChecks: api.can_rearrange_checks,
         name: api.name,
         status: api.status,
         items: [
@@ -137,6 +141,16 @@ export const ticketsApi = {
     list: (scope?: TicketReadScope) => apiRequest<ApiTicket[]>(ticketListPath(scope)),
 
     get: (ticketId: number) => apiRequest<ApiTicket>(`/tickets/${ticketId}`),
+
+    split: (ticketId: number, body: SplitCheckBody, key: string) =>
+        apiRequest<ApiTicket>(`/tickets/${ticketId}/split`, {
+            method: "POST", body, headers: { "Idempotency-Key": key },
+        }),
+
+    combine: (ticketId: number, body: CombineCheckBody, key: string) =>
+        apiRequest<ApiTicket>(`/tickets/${ticketId}/combine`, {
+            method: "POST", body, headers: { "Idempotency-Key": key },
+        }),
 
     emailReceipt: (ticketId: number, recipient: string, locale: "en" | "ja", idempotencyKey: string) =>
         apiRequest<{ status: "accepted"; delivery_id: number; replayed: boolean }>(`/tickets/${ticketId}/email-receipt`, {
