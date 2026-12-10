@@ -26,6 +26,7 @@ type ApiTicketItem = {
 export type ApiTicket = {
     check_revision?: CheckRevision;
     can_rearrange_checks?: boolean;
+    combined_into_ticket_id?: number | null;
     id: number;
     name: string;
     status: Ticket["status"];
@@ -83,6 +84,7 @@ export function toTicket(api: ApiTicket): Ticket {
         id: api.id,
         checkRevision: api.check_revision,
         canRearrangeChecks: api.can_rearrange_checks,
+        combinedIntoTicketId: api.combined_into_ticket_id,
         name: api.name,
         status: api.status,
         items: [

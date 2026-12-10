@@ -123,6 +123,11 @@ test('combines same-date eligible checks, preserves selection, and reuses key on
     source_ticket_id: 12, expected_revision: 'revision-11', source_expected_revision: 'revision-12',
   }});
   expect(state.writes[1]).toEqual(state.writes[0]);
+  await expect(page.getByText('Checks combined', { exact: true })).toBeVisible();
+  await expect(page.getByText('Ticket cancelled', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cancelled', exact: true }).click();
+  await expect(page.getByRole('complementary').getByText('No cancelled tickets')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Window booth/ })).toHaveCount(0);
 });
 
 test('old API leaves both rearrangement actions hidden', async ({ page }) => {

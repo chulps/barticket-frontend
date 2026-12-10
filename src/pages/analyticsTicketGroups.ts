@@ -13,7 +13,7 @@ export function groupAnalyticsTickets(
 ): { paid: Ticket[]; cancelled: Ticket[] } {
     const matching = tickets
         .filter((ticket) => ticket.shiftId !== null
-            && shiftDates.has(ticket.shiftId)
+            && shiftDates.has(ticket.shiftId) && ticket.combinedIntoTicketId == null
             && (ticket.status === "paid" || ticket.status === "cancelled"))
         .sort((a, b) => {
             const byDate = (shiftDates.get(a.shiftId ?? 0) ?? "").localeCompare(

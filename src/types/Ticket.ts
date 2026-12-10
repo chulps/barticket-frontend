@@ -35,6 +35,8 @@ export type CheckChange =
 export type Ticket = {
   checkRevision?: CheckRevision;
   canRearrangeChecks?: boolean;
+  // Consumed check retained for audit, not a customer cancellation.
+  combinedIntoTicketId?: number | null;
   id: number;
   name: string;
 
