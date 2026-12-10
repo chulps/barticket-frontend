@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import styled from "styled-components";
+import Dropdown from "../Select";
 import { ApiError } from "../../api/client";
 import { useModal } from "../../hooks/useModal";
 import { useI18n } from "../../i18n";
@@ -62,6 +63,7 @@ function CheckForm({ kind, ticket, choices, rearrange }: {
     const [waived, setWaived] = useState("0");
     const [returning, setReturning] = useState("0");
     const [sourceId, setSourceId] = useState("");
+    const chooserId = useId();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [uncertain, setUncertain] = useState(false);
@@ -163,14 +165,16 @@ function CheckForm({ kind, ticket, choices, rearrange }: {
                 </> : <p>{ja ? "移す商品小計（カバー料金を除く）" : "Moved item subtotal (before cover)"}: <strong>{format(movedSubtotal)}</strong></p>}
             </> : <>
                 <legend>{ja ? "この伝票にまとめる" : "Combine into this check"}</legend>
-                <label>{ja ? "移す伝票" : "Check to move"}
-                    <select value={sourceId} onChange={event => setSourceId(event.target.value)}>
+                <div>
+                    <label id={`${chooserId}-label`} htmlFor={chooserId}>{ja ? "移す伝票" : "Check to move"}</label>
+                    <Dropdown id={chooserId} aria-labelledby={`${chooserId}-label`} value={sourceId}
+                        onChange={event => setSourceId(event.target.value)} disabled={busy || uncertain || stale}>
                         <option value="">{ja ? "伝票を選択" : "Choose a check"}</option>
                         {choices.map(choice => <option key={choice.id} value={choice.id}>
                             {choice.name} (#{choice.id}){choice.serverTotal === undefined ? "" : ` · ${format(choice.serverTotal)}`}
                         </option>)}
-                    </select>
-                </label>
+                    </Dropdown>
+                </div>
                 {source && <p>{ja ? "まとめた伝票：" : "Keep check: "}{ticket.name} (#{ticket.id}).</p>}
                 {combinedTotal !== null && <p>{ja ? "まとめた伝票（予定額）" : "Combined check estimate"}: <strong>{format(combinedTotal)}</strong></p>}
             </>}
@@ -202,7 +206,7 @@ const Form = styled.form`
     fieldset { display: grid; gap: var(--space-1); min-width: 0; margin: 0; padding: 0; border: 0; }
     legend { margin-bottom: var(--space-1); }
     p { margin: 0; overflow-wrap: anywhere; }
-    select { display: block; margin-top: var(--space-1); width: 100%; min-height: 44px; }
+    [data-select-trigger] { margin-top: var(--space-1); }
 `;
 
 const Quantity = styled.label`
