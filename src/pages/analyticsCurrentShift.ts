@@ -36,7 +36,7 @@ export function liveAnalyticsShift(
     if (!openShift || openShift.status !== "open") return openShift;
     const shiftTickets = tickets.filter((ticket) => ticket.shiftId === openShift.id);
     const paid = shiftTickets.filter((ticket) => ticket.status === "paid");
-    const cancelledCount = shiftTickets.filter((ticket) => ticket.status === "cancelled").length;
+    const cancelledCount = shiftTickets.filter((ticket) => ticket.status === "cancelled" && ticket.combinedIntoTicketId == null).length;
     let paidTotal = 0;
     let cashTotal = 0;
     let cardTotal = 0;

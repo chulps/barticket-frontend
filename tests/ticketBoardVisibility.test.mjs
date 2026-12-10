@@ -48,3 +48,9 @@ test("dashboard exposes safe retry and does not treat unknown shift as open", ()
   assert.match(dashboard, /nightOpen={shiftLookup.status === "ready" && shift\?\.status === "open"}/);
   assert.doesNotMatch(dashboard, /openShiftId === undefined/);
 });
+
+test("combined source checks remain audit records, not cancelled board rows", () => {
+  const combined = { ...cancelled, combinedIntoTicketId: 12 };
+  assert.equal(ticketVisibleOnBoard(combined, "cancelled", ready(11)), false);
+  assert.equal(ticketVisibleOnBoard(cancelled, "cancelled", ready(11)), true);
+});

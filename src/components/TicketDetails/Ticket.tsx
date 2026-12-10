@@ -12,6 +12,7 @@ import { useI18n } from "../../i18n";
 import PaidTicketSummary from "./PaidTicketSummary"
 import TicketDetailsHeader from "./TicketHeader"
 import TicketItems from "./TicketItems";
+import { CheckRearrangement, type RearrangeCheck } from "./CheckRearrangement";
 import TicketFooter from "./TicketFooter"
 
 // import types
@@ -23,6 +24,7 @@ type TicketDetailsProps = {
     ticket: Ticket | null;
     menu: MenuData | null;
     tickets: Ticket[];
+    rearrangeCheck?: RearrangeCheck;
 
     onUpdateQuantity: (
         ticketId: number,
@@ -84,6 +86,7 @@ export default function TicketDetails({
     ticket,
     menu,
     tickets,
+    rearrangeCheck,
     onUpdateQuantity,
     onAdjustCover,
     onUpdatePrice,
@@ -171,6 +174,7 @@ export default function TicketDetails({
                 onBackToItems={() => setClosingTicketId(null)}
                 activeTab={activeTab}
                 total={total}
+                checkActions={activeTab === "open" && !closing && rearrangeCheck ? <CheckRearrangement ticket={ticket} tickets={tickets} rearrange={rearrangeCheck} /> : null}
                 onCancelTicket={(id) => { setClosingTicketId(null); onCancelTicket(id); }}
                 onPayTicket={(id, method, amount, key, collection) => { setClosingTicketId(null); return onPayTicket(id, method, amount, key, collection); }}
                 onDeferTicket={(id, body) => { setClosingTicketId(null); return onDeferTicket(id, body); }}

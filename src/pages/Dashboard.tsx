@@ -88,7 +88,8 @@ export default function Dashboard({
     cancelTicket,
     payTicket,
     deferTicket,
-    reopenTicket
+    reopenTicket,
+    rearrangeCheck,
   } = useTickets(shiftLookup.status === "ready" ? shiftLookup.shiftId : null);
 
   useEffect(() => {
@@ -378,6 +379,7 @@ export default function Dashboard({
             ticket={selectedTicket}
             menu={menu}
             tickets={tickets}
+            rearrangeCheck={canCreate ? rearrangeCheck : undefined}
             onUpdateQuantity={updateItemQuantity}
             onAdjustCover={adjustCover}
             onUpdatePrice={updateItemPrice}

@@ -42,7 +42,9 @@ export default function NotificationTicket({ ticketId }: { ticketId: number }) {
     ? "この伝票は利用できないか、閲覧権限がないか、読み込めませんでした。通知一覧を表示しています。"
     : "This ticket is unavailable, inaccessible, or could not be loaded. Your notifications are shown below."}</p>;
   const ticket = current.ticket;
-  const status = ticket.status === "paid" ? (ja ? "支払済み" : "Paid")
+  const status = ticket.combinedIntoTicketId != null
+    ? (ja ? `伝票 #${ticket.combinedIntoTicketId} にまとめ済み` : `Combined into check #${ticket.combinedIntoTicketId}`)
+    : ticket.status === "paid" ? (ja ? "支払済み" : "Paid")
     : ticket.status === "cancelled" ? (ja ? "取消済み" : "Cancelled") : (ja ? "未会計" : "Open");
   return <Panel aria-label={ja ? "通知の伝票" : "Linked ticket"}>
     <h3>{ticket.name || (ja ? "伝票" : "Ticket")} · #{ticket.id}</h3>
