@@ -115,7 +115,7 @@ export default function TicketDetailItem({
             <Info $editing={isEditingPrice}>
                 <Name>{name}{pending ? (locale === "ja" ? " · 保存中…" : " · Saving…") : ""}</Name>
                 {timerSummary ? <PriceReadOnly>{timerSummary}</PriceReadOnly> : null}
-                {priceOverride ? <PriceOverride title={t("customPrice")}>{t("customPrice")}</PriceOverride> : null}
+                {priceOverride && !timerSummary ? <PriceOverride title={t("customPrice")}>{t("customPrice")}</PriceOverride> : null}
                 {isEditingPrice ? (
                     <PriceEditForm onSubmit={(event) => void savePrice(event)}>
                         <PriceInput

@@ -162,7 +162,7 @@ export default function TicketItems({
                         unitPrice={item.unit_price}
                         quantity={item.quantity}
                         lineSubtotal={item.subtotal}
-                        priceOverride={!item.nomihodai && item.price_override === true}
+                        priceOverride={item.price_override === true}
                         timerSummary={item.nomihodai ? timerText(item.nomihodai) : undefined}
                         canRemoveTimer={!!item.nomihodai && item.nomihodai.extension_count === 0 && (ticket.amountPaid ?? 0) === 0}
                         onEndTimer={item.nomihodai?.ended_at_ms === null ? () => onEndNomihodai(ticket.id, item.id) : undefined}
