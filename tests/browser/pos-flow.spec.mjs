@@ -249,6 +249,67 @@ async function closeStep(page){
   await expect(page.getByRole("button",{name:/Take Payment/i})).toBeVisible();
 }
 
+test("nomihodai timers on one bill update independently without new tickets or charges to a card", async ({page}) => {
+  const state = await mockedPOS(page);
+  const t = state.tickets[0];
+  t.service_status = "active";
+  t.timer_server_now_ms = FIXTURE_NOW_MS;
+  const timed = (id, age) => ({
+    ...item(id, "Nomihodai", 3500), menu_item_id: 328,
+    nomihodai: { started_at_ms: FIXTURE_NOW_MS - age,
+      ended_at_ms: null, base_price: 3500, extension_price: 1000,
+      base_minutes: 90, extension_minutes: 60, extension_count: 0 },
+  });
+  t.items = [timed(81, 90 * 60_000 - 200), timed(82, 70 * 60_000)];
+  t.total = t.balance_due = 7000;
+  let reads = 0;
+  let finishes = 0;
+  let serverNow = FIXTURE_NOW_MS;
+  const respond = (route) => route.fulfill({ status: 200, contentType: "application/json",
+    headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(t) });
+  await page.route(MOCK_ORIGIN + "/tickets/11", async route => {
+    if (route.request().method() !== "GET") return route.fallback();
+    reads++;
+    t.timer_server_now_ms = serverNow;
+    if (serverNow > FIXTURE_NOW_MS + 200) {
+      t.items[0].nomihodai.extension_count = 1;
+      t.items[0].unit_price = t.items[0].subtotal = 4500;
+      t.total = t.balance_due = 8000;
+    }
+    return respond(route);
+  });
+  await page.route(MOCK_ORIGIN + "/tickets/11/items/81/end-nomihodai", async route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    finishes++;
+    t.items[0].nomihodai.ended_at_ms = serverNow;
+    return respond(route);
+  });
+  await openTicket(page);
+  await expect(page.getByText("Next extension in", { exact: false })).toHaveCount(2);
+  await expect(page.getByRole("button", {name: "Increase quantity of Nomihodai"}).first()).toBeDisabled();
+  serverNow = FIXTURE_NOW_MS + 2000;
+  await page.clock.setFixedTime(new Date(serverNow));
+  await expect.poll(() => reads).toBeGreaterThan(0);
+  await expect(page.getByText("¥8,000", { exact:true }).first()).toBeVisible();
+  await expect(page.getByText("Base ¥3,500 + extensions ¥1,000", { exact:false })).toHaveCount(1);
+  await expect(page.getByText("Base ¥3,500 + extensions ¥0", { exact:false })).toHaveCount(1);
+  await page.getByRole("button", {name: "Actions for Nomihodai"}).first().click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByText("End nomihodai", {exact:true}).click();
+  await expect(page.getByText("Nomihodai ended ·", {exact:false})).toHaveCount(1);
+  await expect(page.getByText("Next extension in", {exact:false})).toHaveCount(1);
+  await page.evaluate(() => {
+    localStorage.setItem("barticket_locale", "ja");
+    window.dispatchEvent(new Event("barticket-locale"));
+  });
+  await expect(page.getByText("飲み放題", { exact:true })).toHaveCount(2);
+  await expect(page.getByText("次の延長まで", { exact:false })).toHaveCount(1);
+  await expect(page.getByText("基本料金 ¥3,500 ＋ 延長料金 ¥1,000", { exact:false })).toHaveCount(1);
+  expect(finishes).toBe(1);
+  expect(state.newTicketPosts).toBe(0);
+  expect(state.paymentPosts).toBe(0);
+});
+
 test("unauthenticated status and failed login never expose a ticket board",async ({page})=>{
   const state=await mockedPOS(page,{authenticated:false});
   await page.goto("/");

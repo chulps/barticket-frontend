@@ -84,6 +84,7 @@ export default function Dashboard({
     addStaffDrinkToTicket,
     updateTicketName,
     removeItemFromTicket,
+    endNomihodai,
     createTicket,
     cancelTicket,
     payTicket,
@@ -384,6 +385,7 @@ export default function Dashboard({
             onAddItem={addItemToTicket}
             onAddStaffDrink={addStaffDrinkToTicket}
             onRemoveItem={removeItemFromTicket}
+            onEndNomihodai={endNomihodai}
             onUpdateName={updateTicketName}
             onClose={() => setShowTicketDetails(false)}
             onPrevious={selectPreviousTicket}
