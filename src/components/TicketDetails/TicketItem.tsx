@@ -14,6 +14,9 @@ type TicketDetailItemProps = {
     quantity: number;
     lineSubtotal?: number;
     priceOverride?: boolean;
+    timerSummary?: string;
+    canRemoveTimer?: boolean;
+    onEndTimer?: () => Promise<boolean>;
     isCover?: boolean;
     onWaiveCover?: () => void;
     onReturningCustomer?: () => void;
@@ -38,6 +41,9 @@ export default function TicketDetailItem({
     quantity,
     lineSubtotal,
     priceOverride = false,
+    timerSummary,
+    canRemoveTimer,
+    onEndTimer,
     isCover = false,
     onWaiveCover,
     onReturningCustomer,
@@ -108,6 +114,7 @@ export default function TicketDetailItem({
         <Container>
             <Info $editing={isEditingPrice}>
                 <Name>{name}{pending ? (locale === "ja" ? " · 保存中…" : " · Saving…") : ""}</Name>
+                {timerSummary ? <PriceReadOnly>{timerSummary}</PriceReadOnly> : null}
                 {priceOverride ? <PriceOverride title={t("customPrice")}>{t("customPrice")}</PriceOverride> : null}
                 {isEditingPrice ? (
                     <PriceEditForm onSubmit={(event) => void savePrice(event)}>
@@ -138,7 +145,7 @@ export default function TicketDetailItem({
                         </PriceEditActions>
                         {priceError ? <PriceError role="alert">{priceError}</PriceError> : null}
                     </PriceEditForm>
-                ) : isEditable && !isCover ? (
+                ) : isEditable && !isCover && !timerSummary ? (
                     <PriceTrigger type="button" ref={priceTriggerRef}
                         aria-label={locale === "ja" ? name + " の価格を調整" : "Adjust price for " + name}
                         onClick={startEditingPrice}>
@@ -152,7 +159,7 @@ export default function TicketDetailItem({
             <Controls>
                 <QuantityButton type="button"
                     aria-label={locale === "ja" ? `${quantityItemName} の数量を増やす` : `Increase quantity of ${quantityItemName}`}
-                    disabled={!isEditable}
+                    disabled={!isEditable || !!timerSummary}
                     onClick={onIncrease}>
                     <PlusWrapper aria-hidden="true">
                         <Icon name="Plus" />
@@ -167,7 +174,7 @@ export default function TicketDetailItem({
 
                 <QuantityButton type="button"
                     aria-label={locale === "ja" ? `${quantityItemName} の数量を減らす` : `Decrease quantity of ${quantityItemName}`}
-                    disabled={!isEditable}
+                    disabled={!isEditable || !!timerSummary}
                     onClick={onDecrease}>
 
                     <MinusWrapper aria-hidden="true">
@@ -187,7 +194,7 @@ export default function TicketDetailItem({
 
             <DropdownContainer>
                 <DropdownMenu
-                    disabled={!isEditable}
+                    disabled={!isEditable || (!!timerSummary && !onEndTimer && !canRemoveTimer)}
                     label={locale === "ja" ? name + " の操作" : "Actions for " + name}
                     trigger={(isOpen) => (
                         <Icon
@@ -210,7 +217,7 @@ export default function TicketDetailItem({
                                     <Icon name="ArrowCounterClockwise" />
                                     {locale === "ja" ? "再来店" : "Returning customer"}
                                 </DropdownMenuItem>
-                            </> : <DropdownMenuItem
+                            </> : !timerSummary ? <DropdownMenuItem
                                 onClick={() => {
                                     closeMenu();
                                     startEditingPrice();
@@ -218,9 +225,14 @@ export default function TicketDetailItem({
                             >
                                 <Icon name="CurrencyCircleDollar" />
                                 {t("adjustPrice")}
-                            </DropdownMenuItem>}
-
-                            {!isCover ? <DropdownMenuItem
+                            </DropdownMenuItem> : null}
+                            {onEndTimer ? <DropdownMenuItem onClick={() => {
+                                closeMenu();
+                                if (window.confirm(t("nomihodaiEndConfirm"))) void onEndTimer();
+                            }}>
+                                {t("nomihodaiEnd")}
+                            </DropdownMenuItem> : null}
+                            {!isCover && (!timerSummary || canRemoveTimer) ? <DropdownMenuItem
                                 danger
                                 onClick={() => {
                                     closeMenu();

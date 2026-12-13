@@ -28,6 +28,11 @@ const en = {
     coverCharge: "Cover Charge",
     ticketNumber: "Ticket #{id}",
     priceEach: "¥{price} each",
+    nomihodaiNext: "Next extension in {countdown}",
+    nomihodaiEnded: "Nomihodai ended",
+    nomihodaiBreakdown: "Base ¥{base} + extensions ¥{fees}",
+    nomihodaiEnd: "End nomihodai",
+    nomihodaiEndConfirm: "End nomihodai for this guest?",
     customPrice: "Custom price",
     menuTicketsMayHaveChanged: "Menu saved. Active ticket names or totals may have changed.",
 
@@ -197,6 +202,11 @@ const ja: { [K in keyof typeof en]: string } = {
     coverCharge: "カバーチャージ",
     ticketNumber: "伝票 #{id}",
     priceEach: "各 ¥{price}",
+    nomihodaiNext: "次の延長まで {countdown}",
+    nomihodaiEnded: "飲み放題終了",
+    nomihodaiBreakdown: "基本料金 ¥{base} ＋ 延長料金 ¥{fees}",
+    nomihodaiEnd: "飲み放題を終了",
+    nomihodaiEndConfirm: "この方の飲み放題を終了しますか？",
     customPrice: "個別価格",
     menuTicketsMayHaveChanged: "メニューを保存しました。未会計伝票の商品名や合計が更新されている場合があります。",
 
@@ -343,6 +353,7 @@ export type MessageKey = keyof typeof en;
 
 // Menu copy, written by hand. The build script does not translate this.
 export const menuJa: Record<string, string> = {
+    "Nomihodai": "飲み放題",
     "Suntory set": "サントリーセット",
     "Hakushu set": "白州セット",
     "Hibiki set": "響セット",

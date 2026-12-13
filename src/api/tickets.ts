@@ -2,7 +2,7 @@ import type { PaymentDateCorrection } from "../components/paymentDateCorrectionP
 import { ticketListPath, type TicketReadScope } from "../hooks/ticketReadScope";
 // api/tickets.ts
 
-import type { PaymentCollection, PaymentType, Ticket } from "../types/Ticket";
+import type { NomihodaiTimer, PaymentCollection, PaymentType, Ticket } from "../types/Ticket";
 import { apiRequest } from "./client";
 
 // The cover charge is stored as guest_count on the backend; the UI shows it as a line.
@@ -21,9 +21,11 @@ type ApiTicketItem = {
     unit_price: number;
     subtotal: number;
     price_override?: boolean;
+    nomihodai?: NomihodaiTimer;
 };
 
 export type ApiTicket = {
+    timer_server_now_ms?: number;
     id: number;
     name: string;
     status: Ticket["status"];
@@ -93,6 +95,7 @@ export function toTicket(api: ApiTicket): Ticket {
                 quantity: item.quantity,
                 subtotal: item.subtotal,
                 price_override: item.price_override ?? false,
+                nomihodai: item.nomihodai,
                 staff_drink: item.staff_drink,
                 staff_id: item.staff_id,
                 staff_name: item.staff_name,
@@ -108,6 +111,7 @@ export function toTicket(api: ApiTicket): Ticket {
             ? { type: api.payment.type, amount: api.payment.amount, paid_at: api.payment.paid_at }
             : null,
         serverTotal: api.total,
+        timerClockOffsetMs: api.timer_server_now_ms === undefined ? undefined : api.timer_server_now_ms - Date.now(),
         coverAdjustedBy: api.cover_adjusted_by ?? null,
         coverAdjustmentReason: api.cover_adjustment_reason ?? null,
         guestCount: api.guest_count,
@@ -137,6 +141,9 @@ export const ticketsApi = {
     list: (scope?: TicketReadScope) => apiRequest<ApiTicket[]>(ticketListPath(scope)),
 
     get: (ticketId: number) => apiRequest<ApiTicket>(`/tickets/${ticketId}`),
+
+    endNomihodai: (ticketId: number, itemId: number) =>
+        apiRequest<ApiTicket>(`/tickets/${ticketId}/items/${itemId}/end-nomihodai`, { method: "POST" }),
 
     emailReceipt: (ticketId: number, recipient: string, locale: "en" | "ja", idempotencyKey: string) =>
         apiRequest<{ status: "accepted"; delivery_id: number; replayed: boolean }>(`/tickets/${ticketId}/email-receipt`, {
@@ -174,10 +181,11 @@ export const ticketsApi = {
             body: { guest_count: guestCount },
         }),
 
-    addItem: (ticketId: number, menuItemId: number, priceKey: string, quantity = 1) =>
+    addItem: (ticketId: number, menuItemId: number, priceKey: string, quantity = 1, requestKey?: string) =>
         apiRequest<ApiTicket>(`/tickets/${ticketId}/items`, {
             method: "POST",
             body: { menu_item_id: menuItemId, price_key: priceKey, quantity },
+            ...(requestKey ? { headers: { "Idempotency-Key": requestKey } } : {}),
         }),
 
     addCustomPriceItem: (ticketId: number, menuItemId: number, priceKey: string, quantity: number, unitPrice: number, requestKey: string) =>

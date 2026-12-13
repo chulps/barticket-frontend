@@ -1,3 +1,4 @@
+import { nextNomihodaiBoundary } from "./nomihodaiClock";
 import type { CustomDrinkPrice } from "../components/quickEntry";
 import { freshTicketMotionEvent, ticketLifecycleMoves, type TicketListMotion } from "./ticketListMotion";
 import { matchesPaymentAttempt, paymentAttemptRecovery } from "../components/paymentAttemptRecovery";
@@ -253,6 +254,24 @@ export function useTickets(shiftId: number | null = null) {
         void refresh(true, "quiet");
       }
     }, ACTIVE_REFRESH_MS);
+    // A time-based total changes even when the realtime connection is healthy.
+    // Use one bounded, read-only delta at a boundary, not a write or per-guest interval.
+    let lastTimerRefresh = 0;
+    const timerRefresh = window.setInterval(() => {
+      const now = Date.now();
+      if (document.visibilityState !== "visible" || fetching || pendingWrites.current > 0
+          || now - lastTimerRefresh < 5_000) return;
+      for (const ticket of confirmed.current.values()) {
+        if (ticket.status !== "open" || ticket.serviceStatus !== "active" || ticket.timerClockOffsetMs === undefined) continue;
+        const serverNow = now + ticket.timerClockOffsetMs;
+        if (ticket.items.some(({ nomihodai: timing }) => timing && timing.ended_at_ms === null
+            && serverNow > nextNomihodaiBoundary(timing))) pendingIds.add(ticket.id);
+      }
+      if (pendingIds.size === 0) return;
+      lastTimerRefresh = now;
+      if (pendingIds.size > 50) { pendingFull = true; pendingIds.clear(); }
+      void refresh(false, "quiet");
+    }, 1000);
     const markActivity = () => { lastActivityAt = Date.now(); };
     const onFocus = () => {
       visibilityEpoch += 1;
@@ -304,6 +323,7 @@ export function useTickets(shiftId: number | null = null) {
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      window.clearInterval(timerRefresh);
       if (deferredRefresh !== undefined) window.clearTimeout(deferredRefresh);
       window.removeEventListener("pointerdown", markActivity);
       window.removeEventListener("keydown", markActivity);
@@ -395,9 +415,10 @@ export function useTickets(shiftId: number | null = null) {
     const price = custom?.unitPrice ?? menuItem.prices?.[priceKey];
     if (typeof price !== "number") return Promise.resolve(false);
     const temporaryId = nextTempId.current--;
+    const requestKey = custom?.requestKey ?? crypto.randomUUID();
     return enqueue(ticketId, () => custom
       ? ticketsApi.addCustomPriceItem(ticketId, menuItem.id, priceKey, quantity, custom.unitPrice, custom.requestKey)
-      : ticketsApi.addItem(ticketId, menuItem.id, priceKey, quantity),
+      : ticketsApi.addItem(ticketId, menuItem.id, priceKey, quantity, requestKey),
       ticket => ({ ...ticket, items: [...ticket.items, {
         id: temporaryId, type: "menu", menu_item_id: menuItem.id, price_key: priceKey,
         name: menuItem.name, unit_price: price, quantity, subtotal: price * quantity,
@@ -470,6 +491,9 @@ export function useTickets(shiftId: number | null = null) {
       }, RENAME_DELAY_MS),
     );
   };
+
+  const endNomihodai = async (ticketId: number, itemId: number) =>
+    (await enqueue(ticketId, () => ticketsApi.endNomihodai(ticketId, itemId))) !== null;
 
   const removeItemFromTicket = (ticketId: number, itemId: number) => {
     if (itemId === COVER_ITEM_ID) {
@@ -583,6 +607,7 @@ export function useTickets(shiftId: number | null = null) {
     addStaffDrinkToTicket,
     updateTicketName,
     removeItemFromTicket,
+    endNomihodai,
     createTicket,
     cancelTicket,
     payTicket,
