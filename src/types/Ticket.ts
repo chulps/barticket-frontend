@@ -27,6 +27,7 @@ export type Ticket = {
 
     menu_item_id?: number | null;
     staff_drink?: boolean;
+  guest_recipient_id?: number | null;
     staff_id?: number | null;
     staff_name?: string;
     drink_name?: string;
@@ -86,3 +87,6 @@ export type Ticket = {
   }[];
 };
 
+
+// Existing staff IDs and no-login, shift-scoped guest IDs are different identities.
+export type StaffDrinkRecipient = number | { guestRecipientId: number; requestKey: string };

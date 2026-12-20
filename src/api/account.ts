@@ -171,6 +171,19 @@ export type StaffDrinkBonusReport = {
     note: string;
 };
 
+export type GuestBartender = { id: number; shift_id: number; name: string };
+
+export type GuestStaffDrinkBonus = {
+    items: {
+        guest_recipient_id: number;
+        name: string;
+        eligible_units: number;
+        eligible_listed_revenue_yen: number;
+        bonus_yen: number;
+    }[];
+    total_bonus_yen: number;
+};
+
 export type ShiftReport = {
     id: number;
     business_date: string;
@@ -195,7 +208,8 @@ export type ShiftReport = {
     receivable_collected_total?: number;
     receivable_outstanding_total?: number;
     staff_hours: { user_id: number; name: string; seconds: number }[];
-    staff_drinks?: { ticket_id: number; staff_id: number | null; staff_name: string; menu_item_id: number | null; drink_name: string; price_key: string; unit_price: number; quantity: number; revenue: number }[];
+    staff_drinks?: { ticket_id: number; staff_id: number | null; guest_recipient_id?: number | null; staff_name: string; menu_item_id: number | null; drink_name: string; price_key: string; unit_price: number; quantity: number; revenue: number }[];
+    guest_staff_drink_bonus?: GuestStaffDrinkBonus;
     stockouts?: { item: string; at: number; by: string }[];
     punches: ShiftPunch[];
     reopen_history?: {
@@ -463,6 +477,12 @@ export const accountApi = {
     },
 
     listUsers: () => apiRequest<Account[]>("/users"),
+
+    guestBartenders: (shiftId: number) =>
+        apiRequest<GuestBartender[]>(`/shifts/${shiftId}/guest-bartenders`),
+
+    registerGuestBartender: (shiftId: number, name: string) =>
+        apiRequest<GuestBartender>(`/shifts/${shiftId}/guest-bartenders`, { method: "POST", body: { name } }),
 
     staffDrinkRecipients: () => apiRequest<{ id: number; name: string }[]>("/users/recipients"),
 

@@ -5,6 +5,7 @@ import { servicePeriod } from "../components/itemSales";
 import { analyticsTicketScope } from "../hooks/ticketReadScope";
 import ItemSalesPanel from "../components/ItemSalesPanel";
 import NotificationActivityHistory from "../components/NotificationActivityHistory";
+import type { GuestStaffDrinkBonus } from "../api/account";
 import PaymentDateHistory from "../components/PaymentDateHistory";
 import { useAnalyticsReports } from "../hooks/useAnalyticsReports";
 import { businessDateJst } from "./shiftControlPolicy";
@@ -670,6 +671,14 @@ export default function Analytics() {
         ? currentReport
         : (shifts ?? []).find((shift) => shift.id === dayId && shift.business_date === pickedDate) ?? null,
     [currentReport, dayId, pickedDate, shifts]);
+    // Bonus amounts come from the manager-only shift read, not shared analytics.
+    const canReadGuestBonus = range === "day" && selected?.status === "closed" &&
+        selected.id !== null && selected.id > 0 && account?.role === "manager";
+    const guestBonusShifts = useAnalyticsData<ShiftReport[]>("/shifts", signedIn && canReadGuestBonus);
+    const guestBonusReport = canReadGuestBonus && !guestBonusShifts.error
+        ? guestBonusShifts.value?.find(row => row.status === "closed" && row.id === selected?.id &&
+            row.business_date === selected.business_date)?.guest_staff_drink_bonus
+        : undefined;
     const visible = useMemo(() =>
         range === "all"
             ? (shifts ?? [])
@@ -853,6 +862,12 @@ export default function Analytics() {
                     {!ticketsReady || !reportsReady ? <RequestState kind="loading" detail={locale === "ja" ? "レポートを読み込み中…" : "Loading reports for this period…"} /> : null}
                     {ticketsError || reportsError || itemSummary.error ? <RequestState kind="error" detail={locale === "ja" ? "伝票を更新できませんでした。表示内容が古い可能性があります。" : "Could not refresh this period. Displayed data may be outdated."} /> : null}
                     {ticketsReady && reportsReady && !ticketsError && !reportsError && !itemSummary.error ? <>
+                    {guestBonusReport?.items.length ? (
+                        <GuestStaffDrinkBonusPanel report={guestBonusReport} locale={locale} />
+                    ) : null}
+                    {canReadGuestBonus && guestBonusShifts.error ? (
+                        <p role="status">{locale === "ja" ? "ゲストのドリンクバックを取得できませんでした。" : "Could not load guest drink bonuses."}</p>
+                    ) : null}
                     <AnalyticsReportActions
                         key={[range, month, year, range === "day" ? dayId : null].join(":")}
                         textEn={reportText("en")}
@@ -923,6 +938,26 @@ export default function Analytics() {
                 </>
             ) : null}
         </Page>
+    );
+}
+
+function GuestStaffDrinkBonusPanel({ report, locale }: { report: GuestStaffDrinkBonus; locale: Locale }) {
+    const ja = locale === "ja";
+    return (
+        <Card aria-labelledby="guest-staff-drink-heading">
+            <h2 id="guest-staff-drink-heading">{ja ? "ゲストバーテンダーのドリンクバック" : "Guest bartender drink bonuses"}</h2>
+            <p>{ja ? "支払済みの対象ドリンクの40%" : "40% of eligible, fully paid staff drinks"}</p>
+            <ul>
+              {report.items.map(item => (
+                  <li key={item.guest_recipient_id}>
+                      <strong>{item.name}: {yen(item.bonus_yen)}</strong>
+                      {" · "}{item.eligible_units}{ja ? "杯" : " drinks"}{" · "}
+                      {ja ? "対象売上 " : "Eligible sales "}{yen(item.eligible_listed_revenue_yen)}
+                  </li>
+              ))}
+            </ul>
+            <p><strong>{ja ? "ゲスト合計" : "Guest bonus total"}: {yen(report.total_bonus_yen)}</strong></p>
+        </Card>
     );
 }
 

@@ -383,6 +383,9 @@ export default function Dashboard({
             onUpdatePrice={updateItemPrice}
             onAddItem={addItemToTicket}
             onAddStaffDrink={addStaffDrinkToTicket}
+            guestShiftId={shiftLookup.status === "ready" && shiftLookup.shiftId !== null &&
+              selectedTicket.shiftId === shiftLookup.shiftId ? shiftLookup.shiftId : null}
+            canRegisterGuestBartender={me?.role === "manager"}
             onRemoveItem={removeItemFromTicket}
             onUpdateName={updateTicketName}
             onClose={() => setShowTicketDetails(false)}

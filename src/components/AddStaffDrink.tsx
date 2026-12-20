@@ -1,22 +1,35 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
-import { accountApi } from "../api/account";
+import { accountApi, type GuestBartender } from "../api/account";
+import { ApiError } from "../api/client";
+import type { StaffDrinkRecipient } from "../types/Ticket";
 import type { MenuData } from "../types/Menu";
 import { menuHaystack, menuLabel, useI18n } from "../i18n";
 
 type Props = {
     menu: MenuData;
-    onAdd: (staffId: number, menuItemId: number | null, priceKey: string, quantity: number, details?: { name: string; staffName: string; price: number }) => Promise<boolean>;
+    guestShiftId?: number | null;
+    canRegisterGuestBartender?: boolean;
+    onAdd: (staffId: StaffDrinkRecipient, menuItemId: number | null, priceKey: string, quantity: number, details?: { name: string; staffName: string; price: number }) => Promise<boolean>;
 };
 
 function numericPrices(prices: object | null | undefined): [string, number][] {
     return Object.entries(prices ?? {}).filter((entry): entry is [string, number] => typeof entry[1] === "number");
 }
 
-export default function AddStaffDrink({ menu, onAdd }: Props) {
+export default function AddStaffDrink({ menu, onAdd, guestShiftId = null, canRegisterGuestBartender = false }: Props) {
     const { t, locale } = useI18n();
     const [people, setPeople] = useState<{ id: number; name: string }[]>([]);
     const [staffId, setStaffId] = useState("");
+    const [guests, setGuests] = useState<GuestBartender[]>([]);
+    const [guest, setGuest] = useState<GuestBartender | null>(null);
+    const [guestName, setGuestName] = useState("");
+    const [guestError, setGuestError] = useState("");
+    const [guestsReady, setGuestsReady] = useState(false);
+    const [addingGuest, setAddingGuest] = useState(false);
+    const registering = useRef(false);
+    const guestAttempt = useRef<{ selection: string; requestKey: string } | null>(null);
+    const active = useRef(false);
     const [itemId, setItemId] = useState<number | null>(null);
     const [search, setSearch] = useState("");
     const [priceKey, setPriceKey] = useState("standard");
@@ -28,6 +41,68 @@ export default function AddStaffDrink({ menu, onAdd }: Props) {
         accountApi.staffDrinkRecipients().then(setPeople).catch(() =>
             setError(locale === "ja" ? "スタッフを取得できません" : "Could not load staff"));
     }, [locale]);
+
+    useEffect(() => {
+        active.current = true;
+        let current = true;
+        if (guestShiftId !== null) {
+            void accountApi.guestBartenders(guestShiftId).then(rows => {
+                if (!current) return;
+                setGuests(rows.filter(row => row.shift_id === guestShiftId));
+                setGuestsReady(true);
+            }, () => {
+                if (current) setGuestError(locale === "ja"
+                    ? "ゲストバーテンダーを取得できません。スタッフドリンクを開き直してください。"
+                    : "Could not load guest bartenders. Reopen Staff Drink to retry.");
+            });
+        }
+        return () => { current = false; active.current = false; };
+    }, [guestShiftId, locale]);
+
+    const registerGuest = async () => {
+        const name = guestName.trim();
+        if (guestShiftId === null || !canRegisterGuestBartender || !guestsReady ||
+            !name || registering.current || submitting.current) return;
+        registering.current = true;
+        setAddingGuest(true);
+        setGuestError("");
+        setGuest(null);
+        setStaffId("");
+        try {
+            const created = await accountApi.registerGuestBartender(guestShiftId, name);
+            if (!active.current) return;
+            if (created.shift_id !== guestShiftId || !Number.isSafeInteger(created.id) || created.id <= 0) {
+                throw new Error("Invalid guest bartender response");
+            }
+            setGuests(rows => rows.some(row => row.id === created.id) ? rows : [...rows, created]);
+            setGuest(created);
+            setStaffId("");
+            setGuestName("");
+            setError("");
+        } catch (error) {
+            if (!active.current) return;
+            if (error instanceof ApiError && error.status === 409 &&
+                typeof error.detail === "object" && error.detail !== null &&
+                "code" in error.detail && error.detail.code === "GUEST_BARTENDER_NAME_EXISTS") {
+                setGuestError(locale === "ja"
+                    ? "同じ名前が登録済みです。一覧から選ぶか、区別できる名前を入力してください。"
+                    : "That name is already on this shift. Select the existing guest or enter a distinguishing name.");
+                try {
+                    const rows = await accountApi.guestBartenders(guestShiftId);
+                    if (active.current) setGuests(rows.filter(row => row.shift_id === guestShiftId));
+                } catch {
+                    // Keep the available list and the explicit-choice error. Never guess an ID.
+                }
+            } else {
+                setGuestError(locale === "ja"
+                    ? "ゲストバーテンダーを登録できませんでした。"
+                    : "Could not add guest bartender.");
+            }
+        } finally {
+            registering.current = false;
+            if (active.current) setAddingGuest(false);
+        }
+    };
 
     const matches = useMemo(() => {
         const term = menuHaystack(search).toLowerCase().trim();
@@ -49,19 +124,29 @@ export default function AddStaffDrink({ menu, onAdd }: Props) {
     return (
         <Form onSubmit={event => {
             event.preventDefault();
-            if (submitting.current) return;
-            if (!staffId) {
+            if (submitting.current || registering.current) return;
+            const selectedGuest = guestShiftId !== null && guest?.shift_id === guestShiftId ? guest : null;
+            if (!staffId && !selectedGuest) {
                 setError(t("selectStaffFirst"));
                 return;
             }
             submitting.current = true;
             setSaving(true);
             setError("");
-            void onAdd(Number(staffId), item?.id ?? null, item ? selectedKey : "standard", 1, {
+            let recipient: StaffDrinkRecipient = Number(staffId);
+            if (selectedGuest) {
+                const selection = JSON.stringify([selectedGuest.id, item?.id ?? null, item ? selectedKey : "standard"]);
+                if (guestAttempt.current?.selection !== selection) {
+                    guestAttempt.current = { selection, requestKey: crypto.randomUUID() };
+                }
+                recipient = { guestRecipientId: selectedGuest.id, requestKey: guestAttempt.current.requestKey };
+            }
+            void onAdd(recipient, item?.id ?? null, item ? selectedKey : "standard", 1, {
                 name: item?.name ?? "Staff Drink",
-                staffName: people.find(person => String(person.id) === staffId)?.name ?? "Staff",
+                staffName: selectedGuest?.name ?? people.find(person => String(person.id) === staffId)?.name ?? "Staff",
                 price,
             }).then(confirmed => {
+                if (confirmed && selectedGuest) guestAttempt.current = null;
                 if (!confirmed) setError(locale === "ja"
                     ? "追加を確認できませんでした。再操作の前に伝票を確認してください。"
                     : "Addition not confirmed. Check the ticket before retrying.");
@@ -83,6 +168,7 @@ export default function AddStaffDrink({ menu, onAdd }: Props) {
                             aria-pressed={staffId === String(person.id)}
                             onClick={() => {
                                 setStaffId(String(person.id));
+                                setGuest(null);
                                 setError("");
                             }}
                         >
@@ -91,6 +177,39 @@ export default function AddStaffDrink({ menu, onAdd }: Props) {
                     ))}
                 </div>
             </div>
+            {guestShiftId !== null ? (
+                <div className="people-field">
+                    <span>{locale === "ja" ? "ゲストバーテンダー（このシフトのみ）" : "Guest bartenders (this shift only)"}</span>
+                    <div className="people" role="group" aria-label={locale === "ja" ? "ゲストバーテンダー" : "Guest bartenders"}>
+                        {guests.map(person => (
+                            <button key={person.id} type="button" className={guest?.id === person.id ? "selected" : ""}
+                                aria-pressed={guest?.id === person.id} disabled={saving || addingGuest}
+                                onClick={() => { setGuest(person); setStaffId(""); setError(""); }}>
+                                {person.name}
+                            </button>
+                        ))}
+                    </div>
+                    {canRegisterGuestBartender && guestsReady ? (
+                        <div className="guest-form">
+                            <label htmlFor="guest-bartender-name">{locale === "ja" ? "ゲストバーテンダー名" : "Guest bartender name"}</label>
+                            <input id="guest-bartender-name" autoComplete="off" maxLength={80}
+                                value={guestName} disabled={addingGuest || saving}
+                                onChange={event => { setGuestName(event.target.value); setGuestError(""); }}
+                                onKeyDown={event => {
+                                    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                                        event.preventDefault();
+                                        void registerGuest();
+                                    }
+                                }} />
+                            <button type="button" disabled={addingGuest || saving || !guestName.trim()} onClick={() => void registerGuest()}>
+                                {addingGuest ? (locale === "ja" ? "登録中…" : "Adding…") :
+                                    (locale === "ja" ? "ゲストバーテンダーを追加" : "Add guest bartender")}
+                            </button>
+                        </div>
+                    ) : null}
+                    {guestError ? <p role="alert">{guestError}</p> : null}
+                </div>
+            ) : null}
             <div className="drink-field">
                 <label htmlFor="staff-drink-search">{locale === "ja" ? "ドリンクを検索" : "Search drinks"}</label>
                 <input id="staff-drink-search" type="search" placeholder={locale === "ja" ? "メニュー名・カテゴリで検索" : "Search entire menu…"} value={search} onChange={event => setSearch(event.target.value)} />
@@ -117,7 +236,7 @@ export default function AddStaffDrink({ menu, onAdd }: Props) {
             <div className="dock">
                 <div className="preview"><span>{item ? menuLabel(locale, item.name) : (locale === "ja" ? "通常スタッフドリンク" : "Default Staff Drink")}</span><strong>¥{price.toLocaleString()}</strong></div>
                 {error ? <p role="alert">{error}</p> : null}
-                <button className="submit" type="submit" disabled={saving}>{saving ? (locale === "ja" ? "追加中…" : "Adding…") : (locale === "ja" ? "伝票に追加" : "Add to ticket")}</button>
+                <button className="submit" type="submit" disabled={saving || addingGuest}>{saving ? (locale === "ja" ? "追加中…" : "Adding…") : (locale === "ja" ? "伝票に追加" : "Add to ticket")}</button>
             </div>
         </Form>
     );
@@ -165,6 +284,7 @@ const Form = styled.form`
         border-radius: 6px;
         transform: none;
     }
+    .guest-form { display: grid; gap: var(--space-1); min-width: 0; }
     .drink-field { min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
     .choices { max-height: min(32dvh, 280px); overflow-y: auto; display: flex; flex-direction: column; border: 1px solid var(--neutral-700); border-radius: 6px; }
     .choices button {
