@@ -146,3 +146,19 @@ test("report preview and LINE sharing keep explicit user confirmation", () => {
     assert.match(analytics, /createAnalyticsTextReport\(/);
     assert.match(analytics, /<AnalyticsReportActions/);
 });
+
+test("guest bartender drink snapshots do not merge accounts or distinct guest IDs sharing a name", () => {
+    const base = { ticket_id: 12, staff_name: "Fixture Person", drink_name: "Staff Drink", unit_price: 500, quantity: 1, revenue: 500 };
+    const rows = [shift(18, "2026-10-10", { staff_drinks: [
+        { ...base, staff_id: 8 },
+        { ...base, staff_id: null, guest_recipient_id: 8 },
+        { ...base, staff_id: null, guest_recipient_id: 8 },
+        { ...base, staff_id: null, guest_recipient_id: 9 },
+    ] })];
+    const en = report("day", rows);
+    assert.match(en, /Fixture Person · Staff Drink × 1/);
+    assert.match(en, /Fixture Person \(guest\) · Staff Drink × 2/);
+    assert.match(en, /Fixture Person \(guest\) · Staff Drink × 1/);
+    assert.doesNotMatch(en, /Staff Drink × [34]/);
+    assert.match(report("day", rows, { locale: "ja" }), /Fixture Person（ゲスト）/);
+});

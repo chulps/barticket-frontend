@@ -66,11 +66,12 @@ function groupedBreakdown(range: ReportRange, shifts: readonly AnalyticsShiftRep
 }
 
 function staffDrinkRows(shifts: readonly AnalyticsShiftReport[]) {
-    const rows = new Map<string, { name: string; drink: string; quantity: number; revenue: number }>();
+    const rows = new Map<string, { name: string; guest: boolean; drink: string; quantity: number; revenue: number }>();
     for (const shift of shifts) {
         for (const item of shift.staff_drinks ?? []) {
-            const key = item.staff_id + "|" + item.staff_name + "|" + item.drink_name + "|" + item.unit_price;
-            const row = rows.get(key) ?? { name: item.staff_name, drink: item.drink_name, quantity: 0, revenue: 0 };
+            const identity = item.guest_recipient_id != null ? `guest:${item.guest_recipient_id}` : `staff:${item.staff_id}`;
+            const key = identity + "|" + item.staff_name + "|" + item.drink_name + "|" + item.unit_price;
+            const row = rows.get(key) ?? { name: item.staff_name, guest: item.guest_recipient_id != null, drink: item.drink_name, quantity: 0, revenue: 0 };
             row.quantity += item.quantity;
             row.revenue += item.revenue;
             rows.set(key, row);
@@ -227,7 +228,7 @@ export function createAnalyticsTextReport(input: AnalyticsTextReportInput): stri
     const drinks = staffDrinkRows(staffShifts);
     if (drinks.length) {
         result.push(...section(tr("Staff drinks", "スタッフドリンク")));
-        for (const item of drinks) result.push("- " + item.name + " · " + item.drink + " × " + item.quantity + " · " + yen(item.revenue));
+        for (const item of drinks) result.push("- " + item.name + (item.guest ? tr(" (guest)", "（ゲスト）") : "") + " · " + item.drink + " × " + item.quantity + " · " + yen(item.revenue));
     }
     if (current) {
         result.push("", tr("Unpaid tickets are excluded from revenue.", "未会計チケットの金額は売上に含まれません。"));

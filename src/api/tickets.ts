@@ -12,6 +12,7 @@ type ApiTicketItem = {
     id: number;
     menu_item_id: number | null;
     staff_drink?: boolean;
+    guest_recipient_id?: number | null;
     staff_id?: number | null;
     staff_name?: string;
     drink_name?: string;
@@ -94,6 +95,7 @@ export function toTicket(api: ApiTicket): Ticket {
                 subtotal: item.subtotal,
                 price_override: item.price_override ?? false,
                 staff_drink: item.staff_drink,
+                guest_recipient_id: item.guest_recipient_id,
                 staff_id: item.staff_id,
                 staff_name: item.staff_name,
                 drink_name: item.drink_name,
@@ -191,6 +193,13 @@ export const ticketsApi = {
         apiRequest<ApiTicket>(`/tickets/${ticketId}/staff-drinks`, {
             method: "POST",
             body: { staff_id: staffId, menu_item_id: menuItemId, price_key: priceKey, quantity },
+        }),
+
+    addGuestStaffDrink: (ticketId: number, guestRecipientId: number, menuItemId: number | null, priceKey: string, quantity: number, requestKey: string) =>
+        apiRequest<ApiTicket>(`/tickets/${ticketId}/staff-drinks`, {
+            method: "POST",
+            body: { guest_recipient_id: guestRecipientId, menu_item_id: menuItemId, price_key: priceKey, quantity },
+            headers: { "Idempotency-Key": requestKey },
         }),
 
     updateItem: (

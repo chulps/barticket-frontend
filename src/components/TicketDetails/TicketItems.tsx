@@ -1,3 +1,4 @@
+import type { StaffDrinkRecipient } from "../../types/Ticket";
 // TicketItems.tsx
 
 import type { CustomDrinkPrice } from "../quickEntry";
@@ -22,6 +23,8 @@ import { useModal } from "../../hooks/useModal";
 import { menuLabel, useI18n } from "../../i18n";
 
 type TicketItemsProps = {
+    guestShiftId: number | null;
+    canRegisterGuestBartender: boolean;
     ticket: Ticket;
     menu: MenuData | null;
     tickets: Ticket[];
@@ -48,7 +51,7 @@ type TicketItemsProps = {
         itemId: number
     ) => void;
 
-    onAddStaffDrink: (ticketId: number, staffId: number, menuItemId: number | null, priceKey: string, quantity: number, details?: { name: string; staffName: string; price: number }) => Promise<boolean>;
+    onAddStaffDrink: (ticketId: number, staffId: StaffDrinkRecipient, menuItemId: number | null, priceKey: string, quantity: number, details?: { name: string; staffName: string; price: number }) => Promise<boolean>;
 
     onAddItem: (
         ticketId: number,
@@ -72,6 +75,8 @@ export default function TicketItems({
     onRemoveItem,
     onAddItem,
     onAddStaffDrink,
+    guestShiftId,
+    canRegisterGuestBartender,
 }: TicketItemsProps) {
     const { openModal } = useModal();
     const { t, locale } = useI18n();
@@ -110,6 +115,8 @@ export default function TicketItems({
                                 <AddItemPicker
                                     menu={menu}
                                     tickets={tickets}
+                                    guestShiftId={guestShiftId}
+                                    canRegisterGuestBartender={canRegisterGuestBartender}
                                     onAddStaffDrink={(staffId, menuItemId, priceKey, quantity, details) =>
                                         onAddStaffDrink(ticket.id, staffId, menuItemId, priceKey, quantity, details)}
                                     onAddItem={(item, priceKey, quantity, custom) =>
@@ -132,7 +139,7 @@ export default function TicketItems({
                         pending={!Number.isInteger(item.id)}
                         name={
                             item.staff_drink
-                                ? [item.staff_name, item.drink_name].filter(Boolean).join(" · ") || item.name
+                                ? [item.staff_name, item.guest_recipient_id != null ? (locale === "ja" ? "ゲスト" : "Guest") : null, item.drink_name].filter(Boolean).join(" · ") || item.name
                                 : item.type === "cover"
                                     ? t("coverCharge")
                                     : menuLabel(

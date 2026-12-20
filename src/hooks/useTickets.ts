@@ -1,3 +1,4 @@
+import type { StaffDrinkRecipient } from "../types/Ticket";
 import type { CustomDrinkPrice } from "../components/quickEntry";
 import { freshTicketMotionEvent, ticketLifecycleMoves, type TicketListMotion } from "./ticketListMotion";
 import { matchesPaymentAttempt, paymentAttemptRecovery } from "../components/paymentAttemptRecovery";
@@ -406,15 +407,18 @@ export function useTickets(shiftId: number | null = null) {
   };
 
   const addStaffDrinkToTicket = (
-    ticketId: number, staffId: number, menuItemId: number | null, priceKey: string, quantity: number,
+    ticketId: number, staffId: StaffDrinkRecipient, menuItemId: number | null, priceKey: string, quantity: number,
     details?: { name: string; staffName: string; price: number },
   ): Promise<boolean> => {
     const temporaryId = nextTempId.current--;
-    return enqueue(ticketId, () => ticketsApi.addStaffDrink(ticketId, staffId, menuItemId, priceKey, quantity),
+    return enqueue(ticketId, () => typeof staffId === "number"
+      ? ticketsApi.addStaffDrink(ticketId, staffId, menuItemId, priceKey, quantity)
+      : ticketsApi.addGuestStaffDrink(ticketId, staffId.guestRecipientId, menuItemId, priceKey, quantity, staffId.requestKey),
       details && Number.isFinite(details.price)
         ? ticket => ({ ...ticket, items: [...ticket.items, {
             id: temporaryId, type: "menu", menu_item_id: menuItemId, price_key: priceKey,
             staff_drink: true, staff_name: details.staffName, drink_name: details.name,
+            ...(typeof staffId === "number" ? {} : { guest_recipient_id: staffId.guestRecipientId }),
             name: details.name, unit_price: details.price, quantity,
             subtotal: details.price * quantity,
           }] })

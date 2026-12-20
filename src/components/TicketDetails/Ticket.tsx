@@ -1,3 +1,4 @@
+import type { StaffDrinkRecipient } from "../../types/Ticket";
 //Ticket.tsx
 
 import type { CustomDrinkPrice } from "../quickEntry";
@@ -20,6 +21,8 @@ import type { PaymentCollection, Ticket, PaymentType } from "../../types/Ticket"
 
 // types/props
 type TicketDetailsProps = {
+    guestShiftId: number | null;
+    canRegisterGuestBartender: boolean;
     ticket: Ticket | null;
     menu: MenuData | null;
     tickets: Ticket[];
@@ -50,7 +53,7 @@ type TicketDetailsProps = {
         custom?: CustomDrinkPrice
     ) => Promise<boolean>;
 
-    onAddStaffDrink: (ticketId: number, staffId: number, menuItemId: number | null, priceKey: string, quantity: number, details?: { name: string; staffName: string; price: number }) => Promise<boolean>;
+    onAddStaffDrink: (ticketId: number, staffId: StaffDrinkRecipient, menuItemId: number | null, priceKey: string, quantity: number, details?: { name: string; staffName: string; price: number }) => Promise<boolean>;
 
     onCancelTicket: (ticketId: number) => void;
 
@@ -89,6 +92,8 @@ export default function TicketDetails({
     onUpdatePrice,
     onAddItem,
     onAddStaffDrink,
+    guestShiftId,
+    canRegisterGuestBartender,
     onRemoveItem,
     onCancelTicket,
     activeTab,
@@ -162,6 +167,8 @@ export default function TicketDetails({
                 onRemoveItem={onRemoveItem}
                 onAddItem={onAddItem}
                 onAddStaffDrink={onAddStaffDrink}
+                guestShiftId={guestShiftId}
+                canRegisterGuestBartender={canRegisterGuestBartender}
             />}
 
             <TicketFooter

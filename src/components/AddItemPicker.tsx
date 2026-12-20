@@ -1,3 +1,4 @@
+import type { StaffDrinkRecipient } from "../types/Ticket";
 import { useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import type { MenuData, MenuItem, Prices } from "../types/Menu";
@@ -11,13 +12,15 @@ import { addSelection, changeSelectionQuantity, isCustomCocktail, parseCustomDri
 import { notifyMutation } from "../utils/mutationFeedback";
 
 type AddItemPickerProps = {
+    guestShiftId: number | null;
+    canRegisterGuestBartender: boolean;
     menu: MenuData;
     tickets: Ticket[];
-    onAddStaffDrink: (staffId: number, menuItemId: number | null, priceKey: string, quantity: number, details?: { name: string; staffName: string; price: number }) => Promise<boolean>;
+    onAddStaffDrink: (staffId: StaffDrinkRecipient, menuItemId: number | null, priceKey: string, quantity: number, details?: { name: string; staffName: string; price: number }) => Promise<boolean>;
     onAddItem: (item: MenuItem, priceKey: keyof Prices, quantity: number, custom?: CustomDrinkPrice) => Promise<boolean>;
 };
 
-export default function AddItemPicker({ menu, tickets, onAddItem, onAddStaffDrink }: AddItemPickerProps) {
+export default function AddItemPicker({ menu, tickets, onAddItem, onAddStaffDrink, guestShiftId, canRegisterGuestBartender }: AddItemPickerProps) {
     const { t, locale } = useI18n();
     const { closeModal, forceCloseModal, registerCloseGuard } = useModal();
     const [search, setSearch] = useState("");
@@ -142,7 +145,8 @@ export default function AddItemPicker({ menu, tickets, onAddItem, onAddStaffDrin
                 <button type="button" className={showStaffDrink ? "selected" : ""} aria-pressed={showStaffDrink}
                     disabled={saving || Boolean(pricing)} onClick={() => setShowStaffDrink(true)}>{locale === "ja" ? "スタッフドリンク" : "Staff Drink"}</button>
             </ModeSwitch>
-            {showStaffDrink ? <AddStaffDrink menu={menu} onAdd={(staffId, menuItemId, priceKey, quantity, details) => {
+            {showStaffDrink ? <AddStaffDrink key={guestShiftId ?? "no-guest-shift"} menu={menu}
+                guestShiftId={guestShiftId} canRegisterGuestBartender={canRegisterGuestBartender} onAdd={(staffId, menuItemId, priceKey, quantity, details) => {
                 return onAddStaffDrink(staffId, menuItemId, priceKey, quantity, details).then(confirmed => {
                     if (confirmed) {
                         notifyMutation("success", locale === "ja" ? "スタッフドリンクを追加しました" : "Staff drink added");
