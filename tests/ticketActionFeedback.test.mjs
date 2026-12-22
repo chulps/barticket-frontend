@@ -38,3 +38,7 @@ test('feedback lives outside data refresh and never remounts the detail ticket',
   assert.match(css,/pointer-events: none/);
   assert.match(css,/prefers-reduced-motion: reduce/);
 });
+
+test('a combined check cannot produce the cancellation cue', () => {
+  assert.equal(cue('cancelled', {id: 11, status: 'cancelled', combinedIntoTicketId: 12}), null);
+});

@@ -70,6 +70,7 @@ test("Unpaid, cancelled and other-shift tickets cannot inflate live revenue", ()
         ticket(2, 42, "cancelled", "cash", [["menu", 1, 5000]]),
         ticket(3, 43, "paid", "cash", [["menu", 1, 9000]]),
         ticket(4, 42, "paid", "cash", [["cover", 2, 0], ["menu", 1, 1500]]),
+        { ...ticket(5, 42, "cancelled", null), combinedIntoTicketId: 1 },
     ];
     const report = liveAnalyticsShift(current, rows);
     assert.equal(report?.paid_total, 1500);

@@ -2,6 +2,7 @@ import { settlementLabel, unpaidReasonLabel } from "../settlementLabels";
 import PaymentDateHistory from "../PaymentDateHistory";
 // TicketFooter.tsx
 
+import type { ReactNode } from "react";
 import styled from "styled-components";
 
 // UI components
@@ -18,6 +19,7 @@ type TicketFooterProps = {
     onBackToItems: () => void;
     activeTab: "open" | "paid" | "cancelled";
     total: number;
+    checkActions?: ReactNode;
 
     onCancelTicket: (ticketId: number) => void;
 
@@ -41,6 +43,7 @@ export default function TicketFooter({
     onBackToItems,
     activeTab,
     total,
+    checkActions,
     onCancelTicket,
     onPayTicket,
     onDeferTicket,
@@ -96,6 +99,7 @@ export default function TicketFooter({
                 </section> : null}
             </Totals>
 
+            {checkActions}
             <Actions>
                 <TicketActions
                     key={ticket.id}

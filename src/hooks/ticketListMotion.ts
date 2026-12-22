@@ -6,7 +6,7 @@ export type TicketListMotion = { sequence: number; source: 'initial' | 'live' | 
 export function ticketLifecycleMoves(before: readonly Ticket[], after: readonly Ticket[]): TicketMove[] {
   const previous = new Map(before.filter(row => Number.isSafeInteger(row.id) && row.id > 0).map(row => [row.id, row]));
   return after.flatMap<TicketMove>(row => {
-    if (!Number.isSafeInteger(row.id) || row.id <= 0) return [];
+    if (!Number.isSafeInteger(row.id) || row.id <= 0 || row.combinedIntoTicketId != null) return [];
     const old = previous.get(row.id);
     if (!old) return row.status === 'open' ? [{ id: row.id, from: null, to: row.status }] : [];
     return old.status !== row.status ? [{ id: row.id, from: old.status, to: row.status }] : [];

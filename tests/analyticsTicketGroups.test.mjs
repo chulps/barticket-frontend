@@ -34,6 +34,7 @@ test("Only completed tickets belonging to selected shifts appear in the groups",
         row(3, 8, "cancelled"),
         row(4, null, "paid"),
         row(5, 9, "cancelled"),
+        { ...row(6, 9, "cancelled"), combinedIntoTicketId: 2 },
     ], dates);
     assert.deepEqual(grouped.paid.map(x => x.id), [2]);
     assert.deepEqual(grouped.cancelled.map(x => x.id), [5]);

@@ -15,7 +15,28 @@ export type Payment = {
   amount?: number;
 };
 
+export type CheckRevision = string;
+export type SplitCheckBody = {
+  items: { item_id: number; quantity: number }[];
+  guest_count: number;
+  waived_cover_count: number;
+  returning_guest_count: number;
+  expected_revision: CheckRevision;
+};
+export type CombineCheckBody = {
+  source_ticket_id: number;
+  expected_revision: CheckRevision;
+  source_expected_revision: CheckRevision;
+};
+export type CheckChange =
+  | { kind: "split"; body: SplitCheckBody }
+  | { kind: "combine"; body: CombineCheckBody };
+
 export type Ticket = {
+  checkRevision?: CheckRevision;
+  canRearrangeChecks?: boolean;
+  // Consumed check retained for audit, not a customer cancellation.
+  combinedIntoTicketId?: number | null;
   id: number;
   name: string;
 
