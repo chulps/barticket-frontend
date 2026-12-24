@@ -84,6 +84,7 @@ export default function Dashboard({
     addStaffDrinkToTicket,
     updateTicketName,
     removeItemFromTicket,
+    endNomihodai,
     createTicket,
     cancelTicket,
     payTicket,
@@ -387,6 +388,7 @@ export default function Dashboard({
               selectedTicket.shiftId === shiftLookup.shiftId ? shiftLookup.shiftId : null}
             canRegisterGuestBartender={me?.role === "manager"}
             onRemoveItem={removeItemFromTicket}
+            onEndNomihodai={endNomihodai}
             onUpdateName={updateTicketName}
             onClose={() => setShowTicketDetails(false)}
             onPrevious={selectPreviousTicket}

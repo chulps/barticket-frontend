@@ -15,7 +15,18 @@ export type Payment = {
   amount?: number;
 };
 
+export type NomihodaiTimer = {
+  started_at_ms: number;
+  ended_at_ms: number | null;
+  base_price: number;
+  extension_price: number;
+  base_minutes: number;
+  extension_minutes: number;
+  extension_count: number;
+};
+
 export type Ticket = {
+  timerClockOffsetMs?: number;
   id: number;
   name: string;
 
@@ -33,6 +44,7 @@ export type Ticket = {
     drink_name?: string;
     price_key?: string;
     price_override?: boolean;
+    nomihodai?: NomihodaiTimer;
 
     name: string;
     unit_price: number;

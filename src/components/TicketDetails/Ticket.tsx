@@ -40,6 +40,7 @@ type TicketDetailsProps = {
         price: number
     ) => Promise<boolean>;
 
+    onEndNomihodai: (ticketId: number, itemId: number) => Promise<boolean>;
     onRemoveItem: (
         ticketId: number,
         itemId: number
@@ -95,6 +96,7 @@ export default function TicketDetails({
     guestShiftId,
     canRegisterGuestBartender,
     onRemoveItem,
+    onEndNomihodai,
     onCancelTicket,
     activeTab,
     onPayTicket,
@@ -165,6 +167,7 @@ export default function TicketDetails({
                 onAdjustCover={onAdjustCover}
                 onUpdatePrice={onUpdatePrice}
                 onRemoveItem={onRemoveItem}
+                onEndNomihodai={onEndNomihodai}
                 onAddItem={onAddItem}
                 onAddStaffDrink={onAddStaffDrink}
                 guestShiftId={guestShiftId}
