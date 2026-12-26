@@ -68,12 +68,16 @@ export default function Receivables() {
         const onRefresh = () => { void refresh(); };
         window.addEventListener("barticket-receivables-updated", onRefresh);
         window.addEventListener("focus", onRefresh);
+        window.addEventListener("online", onRefresh);
+        window.addEventListener("barticket-push", onRefresh);
         window.addEventListener("barticket-auth", onRefresh);
         return () => {
             requests.generation++;
             window.clearTimeout(initial);
             window.removeEventListener("barticket-receivables-updated", onRefresh);
             window.removeEventListener("focus", onRefresh);
+            window.removeEventListener("online", onRefresh);
+            window.removeEventListener("barticket-push", onRefresh);
             window.removeEventListener("barticket-auth", onRefresh);
         };
     }, [refresh]);
@@ -113,6 +117,8 @@ export default function Receivables() {
         <p>{ja
             ? "サービス営業日、実際の回収額、残高を分けて表示します。後日の支払いは元のシフトや来店人数を変更しません。"
             : "Service date, actual collections, and remaining balance are shown separately. Later payments do not change the original shift or attendance."}</p>
+        <p>{ja ? "未払い伝票はここで管理します。残高を全額回収するか、管理者が理由を記録して免除すると完了します。"
+            : "To close an unpaid check, collect the full remaining balance or have a manager write it off with a reason. Completed checks remain in the history filters."}</p>
         <FilterRow aria-label={ja ? "未払い伝票の絞り込み" : "Filter receivables"}>
             <label>{ja ? "状態" : "Status"}
                 <Dropdown aria-label={ja ? "状態" : "Status"} value={status} onChange={event => { setStatus(event.target.value); setOffset(0); }}>

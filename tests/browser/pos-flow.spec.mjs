@@ -135,6 +135,16 @@ async function mockedPOS(page, { authenticated = true, locale = "en", role = "ma
       }
     }
     else if(key==="GET /tickets") response=state.tickets;
+    else if(key==="GET /tickets/receivables"){
+      if(state.failReceivables){status=503;response={detail:"Fixture count unavailable"};}
+      else {
+        const query=new URL(req.url()).searchParams;
+        const statuses=query.getAll("settlement_status");
+        const rows=state.tickets.filter(t=>t.deferred_at && (!statuses.length || statuses.includes(t.settlement_status)));
+        const offset=Number(query.get("offset")??0),limit=Number(query.get("limit")??50);
+        response={items:rows.slice(offset,offset+limit),total:rows.length,offset,limit};
+      }
+    }
     else if(key==="GET /users") response=[account];
     else if(key==="GET /users/recipients") response=[{id:7,name:account.name}];
     else if(key==="GET /profile/work-history") response={user_id:7,coverage:{hours_source:"clock_punches_only",historical_hours:"not_imported",staff_drink_attribution:"verified_staff_id_only",unattributed_staff_drinks:"excluded_pending_review",compensation:"not_available"},shifts:[]};
@@ -223,6 +233,21 @@ async function mockedPOS(page, { authenticated = true, locale = "en", role = "ma
             found.status="paid";found.paid_at=now();
             found.payment={type:json().method,amount:found.total,paid_at:now()};
             response=found;
+          }
+        } else if(method==="POST" && m[2]==="defer-payment"){
+          const body=json(),due=found.balance_due??found.total;
+          if(found.service_status==="completed" || body.confirmed_balance!==due || due<=0){status=409;response={detail:"Fixture stale deferral"};}
+          else {
+            found.service_status="completed";found.settlement_status="outstanding";found.deferred_at=now();
+            found.service_completed_at=now();found.balance_due=due;found.unpaid_reason=body.reason;response=found;
+          }
+        } else if(method==="POST" && m[2]==="write-off"){
+          const body=json();
+          if(!req.headers()["idempotency-key"] || body.amount!==found.balance_due || !body.reason){status=409;response={detail:"Fixture stale write-off"};}
+          else {
+            found.write_offs=[{amount:body.amount,reason:body.reason,written_off_at:now(),written_off_by:"Test Bartender"}];
+            found.written_off_amount=body.amount;
+            found.balance_due=0;found.settlement_status="written_off";response=found;
           }
         } else if(method==="POST" && m[2]==="reopen"){
           found.status="open";found.payment=null;found.paid_at=null;response=found;
@@ -1353,27 +1378,72 @@ test("custom cocktails can be ordered on the same mobile tab at different prices
   await expect(page.getByText("Custom Cocktail",{exact:true})).toHaveCount(2);
 });
 
-test("completed write-off leaves open tickets without payment, cancellation or lost active/owed records", async ({page}) => {
+test("deferred checks stay in unpaid with a persistent badge and audited mobile closure", async ({page}) => {
   await page.setViewportSize({width:390,height:844});
   const state=await mockedPOS(page);
   const original={...ticket(11),name:"Owed fixture",service_status:"completed",settlement_status:"outstanding",balance_due:700,deferred_at:now()};
   const terminal={...original,id:12,name:"Written-off history fixture",settlement_status:"written_off",balance_due:0,written_off_amount:700,write_offs:[{amount:700,reason:"Fixture",written_off_at:now(),written_off_by:"Test Bartender"}]};
-  state.tickets=[original,terminal,{...ticket(13),name:"Active fixture",service_status:"active",balance_due:0},
+  state.tickets=[original,terminal,{...ticket(13),name:"Active fixture",service_status:"active",settlement_status:"not_due",balance_due:0},
     {...ticket(14),name:"Partial debt fixture",service_status:"completed",settlement_status:"partially_paid",balance_due:300,deferred_at:now()},
     {...ticket(15),name:"Paid history fixture",status:"paid",service_status:"completed",settlement_status:"settled",balance_due:0,paid_at:now()}];
   await page.goto("/tickets");
-  await expect(page.getByText("Owed fixture",{exact:true}).first()).toBeVisible();
   await expect(page.getByText("Active fixture",{exact:true}).first()).toBeVisible();
-  await expect(page.getByText("Partial debt fixture",{exact:true}).first()).toBeVisible();
-  await expect(page.getByText("Written-off history fixture",{exact:true})).toHaveCount(0);
-  await expect(page.getByText("Paid history fixture",{exact:true})).toHaveCount(0);
-  state.tickets[0]={...terminal,id:11,name:"Owed fixture"};
-  await page.evaluate(()=>window.dispatchEvent(new CustomEvent("barticket-push",{detail:{eventType:"ticket_balance_written_off",ticketId:11}})));
-  await expect.poll(()=>state.requests.filter(x=>x==="GET /tickets/11").length).toBeGreaterThan(0);
-  await expect(page.getByText("Owed fixture",{exact:true})).toHaveCount(0);
-  await expect(page.getByText("Active fixture",{exact:true}).first()).toBeVisible();
-  await expect(page.getByText("Partial debt fixture",{exact:true}).first()).toBeVisible();
-  expect(state.tickets[0].status).toBe("open"); // preserve API's non-paid audit semantics
+  for(const name of ["Owed fixture","Partial debt fixture","Written-off history fixture","Paid history fixture"])
+    await expect(page.getByText(name,{exact:true})).toHaveCount(0);
+  const menu=page.getByRole("button",{name:/Navigation menu.*2 unpaid tickets/});
+  await expect(menu).toBeVisible();
+  await page.reload();
+  await expect(menu).toBeVisible();
+  state.failReceivables=true;
+  await page.evaluate(()=>window.dispatchEvent(new Event("barticket-receivables-updated")));
+  await expect(page.getByRole("button",{name:/Navigation menu.*2 unpaid tickets.*last confirmed/})).toBeVisible();
+  state.failReceivables=false;
+  await page.evaluate(()=>window.dispatchEvent(new Event("barticket-receivables-updated")));
+  await expect(page.getByRole("button",{name:"Navigation menu, 2 unpaid tickets",exact:true})).toBeVisible();
+  await menu.click();
+  await page.locator('#main-navigation a[href="/receivables"]:visible').click();
+  await expect(page).toHaveURL(/\/receivables$/);
+  await expect(page.getByRole("heading",{name:/Owed fixture/})).toBeVisible();
+  await expect(page.getByRole("heading",{name:/Partial debt fixture/})).toBeVisible();
+  await expect(page.getByRole("heading",{name:/Written-off history fixture/})).toHaveCount(0);
+  await page.getByRole("button",{name:"Write off (manager)",exact:true}).first().click();
+  const dialog=page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill("Fixture-only authorized reason");
+  await dialog.getByRole("button",{name:"Record write-off",exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("heading",{name:/Owed fixture/})).toHaveCount(0);
+  await expect(page.getByRole("heading",{name:/Partial debt fixture/})).toBeVisible();
+  await expect(page.getByRole("button",{name:/Navigation menu.*1 unpaid ticket/})).toBeVisible();
+  expect(state.tickets[0].status).toBe("open"); // preserve non-paid audit semantics
   expect(state.tickets[0].written_off_amount).toBe(700);
-  expect(state.requests.filter(r=>/^(POST|PUT|PATCH|DELETE) /.test(r))).toEqual([]);
+  expect(state.requests.filter(r=>/^(POST|PUT|PATCH|DELETE) /.test(r))).toEqual(["POST /tickets/11/write-off"]);
+  await page.getByRole("link",{name:"Tickets",exact:true}).first().click();
+  await expect(page.getByText("Active fixture",{exact:true}).first()).toBeVisible();
+  await expect(page.getByRole("button",{name:/Navigation menu.*1 unpaid ticket/})).toBeVisible();
+  // A second terminal settlement is independently read on a ticket event.
+  state.tickets[3]={...terminal,id:14,name:"Partial debt fixture"};
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent("barticket-push",{detail:{eventType:"ticket_balance_written_off",ticketId:14}})));
+  await expect(page.getByRole("button",{name:"Navigation menu",exact:true})).toBeVisible();
+  expect(state.requests.filter(r=>/^(POST|PUT|PATCH|DELETE) /.test(r))).toEqual(["POST /tickets/11/write-off"]);
+});
+
+test("confirmed carry from open POS moves to unpaid and immediately updates badge",async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const state=await mockedPOS(page);
+  await page.goto("/tickets");
+  await page.getByRole("button",{name:/Test Walk-in/i}).click();
+  await page.getByRole("button",{name:/Close ticket/i}).click();
+  await page.getByRole("button",{name:"Mark unpaid / carry balance",exact:true}).click();
+  const dialog=page.getByRole("dialog");
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button",{name:"Mark unpaid and carry forward",exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Test Walk-in",{exact:true})).toHaveCount(0);
+  const menu=page.getByRole("button",{name:/Navigation menu.*1 unpaid ticket/});
+  await expect(menu).toBeVisible();
+  await menu.click();
+  await page.locator('#main-navigation a[href="/receivables"]:visible').click();
+  await expect(page.getByRole("heading",{name:/Test Walk-in/})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Record payment",exact:true})).toBeVisible();
+  expect(state.requests.filter(r=>/^(POST|PUT|PATCH|DELETE) /.test(r))).toEqual(["POST /tickets/11/defer-payment"]);
 });
