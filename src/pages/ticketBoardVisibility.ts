@@ -8,18 +8,21 @@ export type ShiftLookup = {
 /** Open tickets retain their all-shift recovery behavior. Closed tickets
  * require a positively confirmed active shift, including after failures. */
 export function ticketVisibleOnBoard(
-  ticket: Pick<Ticket, "status" | "shiftId" | "serviceStatus" | "settlementStatus" | "balanceDue">,
+  ticket: Pick<Ticket, "status" | "shiftId" | "serviceStatus" | "settlementStatus" | "balanceDue" | "deferredAt">,
   tab: Ticket["status"],
   lookup: ShiftLookup,
 ): boolean {
   if (ticket.status !== tab) return false;
   if (tab === "open") {
-    // Completed write-offs deliberately retain the backend's legacy "open"
-    // status so they never count as paid sales. They are terminal receivables,
-    // not active tickets. Keep missing/contradictory and still-owed records
-    // recoverable rather than inferring closure from a zero amount alone.
-    return !(ticket.serviceStatus === "completed" &&
-      ticket.settlementStatus === "written_off" && ticket.balanceDue === 0);
+    // Deferred records may retain the legacy "open" status even though
+    // service has ended. The Unpaid tickets screen owns collection/history.
+    // Never hide active service, a missing balance or contradictory records.
+    if (ticket.serviceStatus !== "completed") return true;
+    if (ticket.settlementStatus === "written_off" && ticket.balanceDue === 0) return false;
+    const owed = ticket.settlementStatus === "outstanding" || ticket.settlementStatus === "partially_paid";
+    return !(owed && typeof ticket.deferredAt === "number" && Number.isFinite(ticket.deferredAt) &&
+      ticket.deferredAt > 0 && typeof ticket.balanceDue === "number" &&
+      Number.isSafeInteger(ticket.balanceDue) && ticket.balanceDue > 0);
   }
   return lookup.status === "ready" &&
     lookup.shiftId !== null &&

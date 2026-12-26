@@ -591,6 +591,7 @@ export function useTickets(shiftId: number | null = null) {
           notifyMutation("success", locale === "ja" ? "未払い残高を繰り越しました" : "Unpaid balance carried forward");
           window.dispatchEvent(new Event("barticket-retry-tickets"));
           window.dispatchEvent(new Event("barticket-shift-updated"));
+          window.dispatchEvent(new Event("barticket-receivables-updated"));
         }
         return saved !== null;
       });

@@ -1,3 +1,4 @@
+import { useUnpaidCount } from "../hooks/useUnpaidCount";
 import { usePendingReservations } from "../components/PendingReservationsContext";
 import { shouldPoll } from "../api/realtime";
 // src/components/Header.tsx
@@ -19,6 +20,9 @@ import { businessDateJst, shouldPromptNoonReview } from "../pages/shiftControlPo
 export default function Header({ authenticated }: { authenticated: boolean }) {
   const { snapshot: pending } = usePendingReservations();
   const pendingCount = pending.status === "ready" ? pending.count ?? 0 : 0;
+  const unpaid = useUnpaidCount(authenticated);
+  const unpaidCount = unpaid.count ?? 0;
+  const menuCount = pendingCount + unpaidCount;
   const [isOpen, setIsOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
@@ -34,6 +38,13 @@ export default function Header({ authenticated }: { authenticated: boolean }) {
   const promptedNoonShifts = useRef(new Set<string>());
   const { t, locale, setLocale } = useI18n();
   const pendingLabel = locale === "ja" ? `予約 ${pendingCount >= 100 ? "100件以上" : `${pendingCount}件`}が確認待ち` : `${pendingCount >= 100 ? "100 or more" : pendingCount} pending reservation${pendingCount === 1 ? "" : "s"}`;
+  const unpaidLabel = unpaid.count === null
+    ? (locale === "ja" ? "未払い件数を確認できません" : "Unpaid ticket count unavailable")
+    : locale === "ja" ? `未払い ${unpaidCount}件${unpaid.stale ? "（未更新）" : ""}`
+      : `${unpaidCount} unpaid ticket${unpaidCount === 1 ? "" : "s"}${unpaid.stale ? " (last confirmed)" : ""}`;
+  const unpaidBadge = unpaidCount > 0 || unpaid.stale
+    ? <InlineBadge role="img" aria-label={unpaidLabel}>{unpaidCount > 0 ? unpaidCount >= 100 ? "100+" : unpaidCount : "!"}</InlineBadge> : null;
+  const menuSuffix = (pendingCount ? `, ${pendingLabel}` : "") + (unpaidCount ? `, ${unpaidLabel}` : "");
   const { modal, openModal } = useModal();
   const canSeeNotices = authenticated;
 
@@ -232,14 +243,14 @@ export default function Header({ authenticated }: { authenticated: boolean }) {
       {authenticated ? <Hamburger
         ref={menuButtonRef}
         type="button"
-        aria-label={(locale === "ja" ? "ナビゲーションメニュー" : "Navigation menu") + (pendingCount ? `, ${pendingLabel}` : "")}
+        aria-label={(locale === "ja" ? "ナビゲーションメニュー" : "Navigation menu") + menuSuffix}
         aria-expanded={isOpen}
         aria-controls="main-navigation"
         className="hollow secondary"
         onClick={() => setIsOpen(open => !open)}
       >
         <Icon name={isOpen ? "X" : "List"} />
-        {pendingCount > 0 ? <MenuBadge aria-hidden="true">{pendingCount >= 100 ? "100+" : pendingCount}</MenuBadge> : null}
+        {menuCount > 0 ? <MenuBadge aria-hidden="true">{menuCount >= 100 ? "100+" : menuCount}</MenuBadge> : null}
       </Hamburger> : null}
 
       <Nav id="main-navigation" ref={navRef} $isOpen={isOpen} $authenticated={authenticated}>
@@ -301,7 +312,7 @@ export default function Header({ authenticated }: { authenticated: boolean }) {
         </SecondaryNavLink>
 
         <SecondaryNavLink onClick={() => closeMainNavigation(true)} to="/receivables">
-          {({ isActive }) => <><Icon name="HandCoins" weight={isActive ? "fill" : "regular"} />{locale === "ja" ? "未払い伝票" : "Unpaid tickets"}</>}
+          {({ isActive }) => <><Icon name="HandCoins" weight={isActive ? "fill" : "regular"} />{locale === "ja" ? "未払い伝票" : "Unpaid tickets"}{unpaidBadge}</>}
         </SecondaryNavLink>
 
         <SecondaryNavLink onClick={() => closeMainNavigation(true)} to={pendingCount ? "/schedules?inbox=reservations" : "/schedules"}>
@@ -355,13 +366,13 @@ export default function Header({ authenticated }: { authenticated: boolean }) {
           <MoreButton
             ref={moreButtonRef}
             type="button"
-            aria-label={(locale === "ja" ? "その他のナビゲーション" : "More navigation options") + (pendingCount ? `, ${pendingLabel}` : "")}
+            aria-label={(locale === "ja" ? "その他のナビゲーション" : "More navigation options") + menuSuffix}
             aria-expanded={moreOpen}
             aria-controls="desktop-more-menu"
             onClick={() => setMoreOpen((open) => !open)}
           >
             <Icon name="DotsThreeOutlineVertical" />
-            {pendingCount > 0 ? <MenuBadge aria-hidden="true">{pendingCount >= 100 ? "100+" : pendingCount}</MenuBadge> : null}
+            {menuCount > 0 ? <MenuBadge aria-hidden="true">{menuCount >= 100 ? "100+" : menuCount}</MenuBadge> : null}
           </MoreButton>
           {moreOpen ? (
             <MoreDropdown id="desktop-more-menu">
@@ -377,7 +388,7 @@ export default function Header({ authenticated }: { authenticated: boolean }) {
                 <Icon name="ChartDonut" />{t("analytics")}
               </MoreLink>
               <MoreLink to="/receivables" onClick={() => { setMoreOpen(false); closeMainNavigation(true); }}>
-                <Icon name="HandCoins" />{locale === "ja" ? "未払い伝票" : "Unpaid tickets"}
+                <Icon name="HandCoins" />{locale === "ja" ? "未払い伝票" : "Unpaid tickets"}{unpaidBadge}
               </MoreLink>
               <MoreLink to={pendingCount ? "/schedules?inbox=reservations" : "/schedules"} onClick={() => { setMoreOpen(false); closeMainNavigation(true); }}>
                 <Icon name="CalendarBlank" />{locale === "ja" ? "シフト予定" : "Schedule"}

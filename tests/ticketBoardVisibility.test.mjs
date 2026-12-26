@@ -66,3 +66,12 @@ test("terminal written-offs remain history only, while active and owed tickets r
     ]) assert.equal(ticketVisibleOnBoard(row, "open", lookup), true);
   }
 });
+
+test("completed carried balances move to unpaid; ambiguous and active records stay open", () => {
+  const debt = {...open, serviceStatus:"completed", settlementStatus:"outstanding", balanceDue:700, deferredAt:1};
+  for (const row of [debt, {...debt, settlementStatus:"partially_paid", balanceDue:300}]) {
+    for (const tab of ["open","paid","cancelled"]) assert.equal(ticketVisibleOnBoard(row, tab, ready(10)), false);
+  }
+  for (const row of [{...debt, serviceStatus:"active"},{...debt,deferredAt:null},{...debt,balanceDue:0},{...debt,balanceDue:undefined},{...debt, settlementStatus:"not_due"}])
+    assert.equal(ticketVisibleOnBoard(row,"open",ready(10)),true);
+});
