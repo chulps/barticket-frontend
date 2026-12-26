@@ -48,3 +48,21 @@ test("dashboard exposes safe retry and does not treat unknown shift as open", ()
   assert.match(dashboard, /nightOpen={shiftLookup.status === "ready" && shift\?\.status === "open"}/);
   assert.doesNotMatch(dashboard, /openShiftId === undefined/);
 });
+
+test("terminal written-offs remain history only, while active and owed tickets remain recoverable", () => {
+  const terminal = {...open, serviceStatus: "completed", settlementStatus: "written_off", balanceDue: 0};
+  for (const lookup of [ready(10), ready(11), ready(null), {status: "error", shiftId: null}]) {
+    for (const tab of ["open", "paid", "cancelled"]) {
+      assert.equal(ticketVisibleOnBoard(terminal, tab, lookup), false);
+    }
+    for (const row of [
+      {...open, serviceStatus: "active", settlementStatus: "not_due", balanceDue: 0},
+      {...open, serviceStatus: "completed", settlementStatus: "outstanding", balanceDue: 200},
+      {...open, serviceStatus: "completed", settlementStatus: "partially_paid", balanceDue: 100},
+      {...terminal, balanceDue: 100},
+      {...terminal, balanceDue: undefined},
+      {...terminal, serviceStatus: "active"},
+      open,
+    ]) assert.equal(ticketVisibleOnBoard(row, "open", lookup), true);
+  }
+});

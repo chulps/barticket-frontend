@@ -1352,3 +1352,28 @@ test("custom cocktails can be ordered on the same mobile tab at different prices
   await page.getByRole("button",{name:/Test Walk-in/i}).click();
   await expect(page.getByText("Custom Cocktail",{exact:true})).toHaveCount(2);
 });
+
+test("completed write-off leaves open tickets without payment, cancellation or lost active/owed records", async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  const state=await mockedPOS(page);
+  const original={...ticket(11),name:"Owed fixture",service_status:"completed",settlement_status:"outstanding",balance_due:700,deferred_at:now()};
+  const terminal={...original,id:12,name:"Written-off history fixture",settlement_status:"written_off",balance_due:0,written_off_amount:700,write_offs:[{amount:700,reason:"Fixture",written_off_at:now(),written_off_by:"Test Bartender"}]};
+  state.tickets=[original,terminal,{...ticket(13),name:"Active fixture",service_status:"active",balance_due:0},
+    {...ticket(14),name:"Partial debt fixture",service_status:"completed",settlement_status:"partially_paid",balance_due:300,deferred_at:now()},
+    {...ticket(15),name:"Paid history fixture",status:"paid",service_status:"completed",settlement_status:"settled",balance_due:0,paid_at:now()}];
+  await page.goto("/tickets");
+  await expect(page.getByText("Owed fixture",{exact:true}).first()).toBeVisible();
+  await expect(page.getByText("Active fixture",{exact:true}).first()).toBeVisible();
+  await expect(page.getByText("Partial debt fixture",{exact:true}).first()).toBeVisible();
+  await expect(page.getByText("Written-off history fixture",{exact:true})).toHaveCount(0);
+  await expect(page.getByText("Paid history fixture",{exact:true})).toHaveCount(0);
+  state.tickets[0]={...terminal,id:11,name:"Owed fixture"};
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent("barticket-push",{detail:{eventType:"ticket_balance_written_off",ticketId:11}})));
+  await expect.poll(()=>state.requests.filter(x=>x==="GET /tickets/11").length).toBeGreaterThan(0);
+  await expect(page.getByText("Owed fixture",{exact:true})).toHaveCount(0);
+  await expect(page.getByText("Active fixture",{exact:true}).first()).toBeVisible();
+  await expect(page.getByText("Partial debt fixture",{exact:true}).first()).toBeVisible();
+  expect(state.tickets[0].status).toBe("open"); // preserve API's non-paid audit semantics
+  expect(state.tickets[0].written_off_amount).toBe(700);
+  expect(state.requests.filter(r=>/^(POST|PUT|PATCH|DELETE) /.test(r))).toEqual([]);
+});

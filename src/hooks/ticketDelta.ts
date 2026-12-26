@@ -4,7 +4,7 @@ import type { Ticket } from "../types/Ticket";
 export function ticketInvalidationId(detail: unknown): number | null {
     if (!detail || typeof detail !== "object") return null;
     const hint = detail as {ticketId?: unknown; eventType?: unknown};
-    if (!["ticket_created", "ticket_updated", "ticket_paid", "ticket_cancelled", "ticket_reopened"].includes(String(hint.eventType))) return null;
+    if (!["ticket_created", "ticket_updated", "ticket_paid", "ticket_cancelled", "ticket_reopened", "ticket_balance_written_off"].includes(String(hint.eventType))) return null;
     return typeof hint.ticketId === "number" && Number.isSafeInteger(hint.ticketId) && hint.ticketId > 0 ? hint.ticketId : null;
 }
 

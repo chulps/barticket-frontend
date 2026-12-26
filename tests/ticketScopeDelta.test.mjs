@@ -21,7 +21,7 @@ test('Analytics scopes day month leap year and year; all-time only on explicit a
  assert.equal(analyticsTicketScope('all','all'),undefined);
 });
 test('only supported positive safe ID hints narrow reads; unknown/gap/reconnect hints fall back',()=>{
- for(const eventType of ['ticket_created','ticket_updated','ticket_paid','ticket_cancelled','ticket_reopened'])assert.equal(ticketInvalidationId({eventType,ticketId:17}),17);
+ for(const eventType of ['ticket_created','ticket_updated','ticket_paid','ticket_cancelled','ticket_reopened','ticket_balance_written_off'])assert.equal(ticketInvalidationId({eventType,ticketId:17}),17);
  for(const hint of [null,{}, {eventType:'gap',ticketId:17},{eventType:'ticket_updated',ticketId:'17'},{eventType:'ticket_updated',ticketId:-1},{eventType:'ticket_updated',ticketId:1.5}])assert.equal(ticketInvalidationId(hint),null);
 });
 test('targeted refresh replaces duplicates and removes deleted or transferred-out closed tickets',()=>{
